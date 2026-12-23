@@ -3,6 +3,14 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
+## [0.2.1] - 2026-12-23
+
+### 🎨 Icône
+- **Nouvelle icône de l'application** : tuile calendrier métallique « MON 17 », présente dans tous les formats (fenêtre, barre des tâches, zone de notification, exe).
+
+### 🔧 Nettoyage
+- Suppression du code mort restant du template Tauri (commandes `greet` et `init_app` inutilisées, styles CSS `#greet-input`).
+
 ## [0.2.0] - 2026-12-23
 
 ### ✨ Nouveautés

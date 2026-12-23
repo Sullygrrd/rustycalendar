@@ -17,17 +17,6 @@ const AUTOSTART_FLAG: &str = "--autostart";
 /// Préfixe des étiquettes de fenêtres widget (voir capabilities/default.json).
 const WIDGET_PREFIX: &str = "widget-";
 
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
-
-/// Commande pour initialiser l'application (future usage)
-#[tauri::command]
-fn init_app() -> Result<(), String> {
-    Ok(())
-}
-
 /// Taille (largeur, hauteur) en pixels logiques de chaque type de widget.
 fn widget_size(kind: &str) -> Option<(f64, f64)> {
     match kind {
@@ -228,8 +217,6 @@ pub fn run() {
                     }
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
-            init_app,
             open_widget,
             show_main,
             set_autostart,
