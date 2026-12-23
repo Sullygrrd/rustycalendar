@@ -3,6 +3,12 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
+## [0.2.5] - 2026-12-24
+
+### 🔒 Sécurité
+- **Chiffrement du stockage local** : tâches, événements, comptes CalDAV et copie hors ligne ne sont plus écrits en clair dans le profil Windows. Ils sont chiffrés en AES-256-GCM avec une clé générée une seule fois et rangée dans le Gestionnaire d'identification Windows (entrée « RustyCalendar Vault ») — illisible hors de ce compte Windows.
+- **Migration automatique** : les données existantes sont lues normalement puis ré-écrites chiffrées au premier enregistrement ; rien n'est perdu.
+
 ## [0.2.4] - 2026-12-24
 
 ### 🔒 Sécurité
