@@ -29,6 +29,21 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Récupération des notes de version depuis le CHANGELOG
+        id: notes
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          NOTES=$(awk -v ver="$VERSION" 'index($0, "## [" ver "]") == 1 {found=1; next} found && /^## \[/{exit} found{print}' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            NOTES="Nouvelle version de RustyCalendar."
+          fi
+          {
+            echo "body<<EOF"
+            echo "$NOTES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Installation des dépendances
         run: npm ci
 
@@ -44,6 +59,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'RustyCalendar ${{ github.ref_name }}'
-          releaseBody: 'Nouvelle version de RustyCalendar — agenda et rappels CalDAV pour Windows.'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false

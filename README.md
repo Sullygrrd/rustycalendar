@@ -80,8 +80,9 @@ Les mises à jour sont publiées sur les **Releases GitHub** et signées avec un
 
 ### Publier une nouvelle version
 1. Modifier la version dans `package.json`, `src-tauri/Cargo.toml` et `src-tauri/tauri.conf.json`.
-2. Pousser le commit, puis créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0`.
-3. La CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) build l'app Windows, signe les artefacts et publie la Release avec `latest.json` — les apps déjà installées se mettent à jour d'elles-mêmes.
+2. Mettre à jour [`CHANGELOG.md`](CHANGELOG.md) : ajouter une section `## [X.Y.Z] - date` résumant les nouveautés, améliorations et corrections — ce texte devient le corps de la Release GitHub.
+3. Pousser le commit, puis créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0`.
+4. La CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) build l'app Windows, signe les artefacts et publie la Release avec `latest.json` — les apps déjà installées se mettent à jour d'elles-mêmes.
 
 > La clé privée de signature doit être ajoutée dans **Settings → Secrets and variables → Actions** du dépôt, sous le nom `TAURI_PRIVATE_KEY` (contenu du fichier `src-tauri/keys/rustycalendar.key`, sans mot de passe). Cette clé ne doit jamais être versée dans le dépôt.
 

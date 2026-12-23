@@ -1,0 +1,30 @@
+# Changelog
+
+Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
+Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
+
+## [0.2.0] - 2026-12-23
+
+### ✨ Nouveautés
+- **Widget « Tâches à venir » repensé** : affiche désormais toutes les tâches à venir, pas seulement celles du jour — les tâches sans heure définie apparaissent enfin dans la liste.
+- **Nouveau widget « Événements à venir »** : widget séparé reprenant la logique des événements affichés sous le calendrier du widget mois.
+- **Menu déroulant de catégories** : le widget événements permet de filtrer par catégorie (Travail, Maison, etc.) — les catégories sont déduites dynamiquement du CalDAV connecté, rien n'est codé en dur.
+- **Widgets multiples** : possibilité de placer plusieurs instances de widgets sur le bureau, y compris des widgets événements avec différentes catégories.
+- **Bulle d'information sur le widget mois** : clic sur un jour du calendrier pour afficher les événements de ce jour.
+- **Gestion des rappels/tâches** : vue réorganisée sur le modèle de l'app Rappels d'Apple.
+
+### 🔧 Améliorations
+- **Mises à jour automatiques** : au lancement, l'app vérifie les nouvelles versions sur GitHub Releases et propose l'installation via un bandeau (avec barre de progression).
+- Retrait de la section « Événements à venir » de la vue Rappels (désormais disponible dans son widget dédié).
+
+### 🐛 Corrections
+- Correction de l'absence des tâches sans heure dans les widgets.
+
+## [0.1.0] - 2026-12-23
+
+### ✨ Nouveautés
+- Première version publique de RustyCalendar.
+- Agenda mensuel avec synchronisation CalDAV (tâches et événements).
+- Widgets Windows : mois, tâches à venir, événements à venir.
+- Galerie de widgets multiples sur le bureau.
+- Configuration des comptes CalDAV depuis l'application.
