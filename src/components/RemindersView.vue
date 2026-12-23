@@ -138,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { DetailTarget, Task } from '../types';
 import { addDays, cap, fmtTime, sameDay, startOfDay } from '../dates';
 import { allTasks, priorityMarks, toggleTask, upcomingEvents } from '../store';
@@ -238,6 +238,26 @@ function showTile(key: SmartKey): void {
   saveHidden();
   addOpen.value = false;
 }
+
+// Le menu se referme au clic en dehors ou sur Échap, comme un vrai menu.
+function closeAddOutside(event: Event): void {
+  const target = event.target as Element | null;
+  if (!target?.closest('.add-wrap')) addOpen.value = false;
+}
+
+function closeAddOnKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') addOpen.value = false;
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', closeAddOutside);
+  document.addEventListener('keydown', closeAddOnKey);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeAddOutside);
+  document.removeEventListener('keydown', closeAddOnKey);
+});
 
 const labelOf = (key: SmartKey): string => TILE_DEFS.find((d) => d.key === key)?.label ?? key;
 const hiddenTiles = computed<SmartKey[]>(() => ALL_SMART_KEYS.filter((k) => hidden.value.includes(k)));
