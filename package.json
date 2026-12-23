@@ -1,7 +1,8 @@
 {
-  "name": "tauri-app",
+  "name": "rustycalendar",
   "private": true,
   "version": "0.2.1",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite --bypass-lock",

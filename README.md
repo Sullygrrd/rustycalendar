@@ -88,7 +88,7 @@ Les mises à jour sont publiées sur les **Releases GitHub** et signées avec un
 
 ## 📄 Licence
 
-Projet personnel — tous droits réservés pour le moment.
+Distribué sous licence [MIT](LICENSE). © 2026 Sullyvan GERARD.
 
 ---
 
