@@ -3,6 +3,14 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
+## [0.2.4] - 2026-12-24
+
+### 🔒 Sécurité
+- **CSP webview activée** : la fenêtre ne peut plus charger de scripts ou ressources venant de l'extérieur — protection anti-XSS de base.
+
+### 🔧 Améliorations
+- Le menu « + Ajouter une liste » des Rappels se referme au clic en dehors ou sur la touche Échap.
+
 ## [0.2.3] - 2026-12-23
 
 ### ✨ Nouveautés
