@@ -22,6 +22,7 @@ pub struct Credentials<'a> {
 pub struct Response {
     pub status: StatusCode,
     pub etag: Option<String>,
+    pub last_modified: Option<String>,
     pub body: String,
     pub url: Url,
 }
@@ -142,7 +143,7 @@ impl Client {
         &self,
         method: &str,
         url: &Url,
-        creds: &Credentials<'_>,
+        creds: Option<&Credentials<'_>>,
         depth: Option<&str>,
         extra: &[(header::HeaderName, String)],
         body: Option<String>,
@@ -152,10 +153,10 @@ impl Client {
         let mut body = body;
         for _ in 0..6 {
             check_url(&url)?;
-            let mut req = self
-                .http
-                .request(method.clone(), url.clone())
-                .basic_auth(creds.username, Some(creds.password));
+            let mut req = self.http.request(method.clone(), url.clone());
+            if let Some(c) = creds {
+                req = req.basic_auth(c.username, Some(c.password));
+            }
             if let Some(d) = depth {
                 req = req.header("Depth", d);
             }
@@ -192,11 +193,16 @@ impl Client {
                 .get(header::ETAG)
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_string);
+            let last_modified = resp
+                .headers()
+                .get(header::LAST_MODIFIED)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
             let body = resp.text().await.map_err(CalError::from_reqwest)?;
             if status == StatusCode::UNAUTHORIZED {
                 return Err(CalError::auth());
             }
-            return Ok(Response { status, etag, body, url });
+            return Ok(Response { status, etag, last_modified, body, url });
         }
         Err(CalError::invalid("Trop de redirections"))
     }
@@ -209,7 +215,7 @@ impl Client {
         body: &str,
     ) -> Result<(Url, Vec<DavResponse>), CalError> {
         let resp = self
-            .request("PROPFIND", url, creds, Some(depth), &[], Some(body.to_string()))
+            .request("PROPFIND", url, Some(creds), Some(depth), &[], Some(body.to_string()))
             .await?;
         if resp.status != StatusCode::MULTI_STATUS {
             return Err(CalError::from_status(resp.status));
@@ -319,7 +325,7 @@ impl Client {
 </c:calendar-query>"#
         );
         let resp = self
-            .request("REPORT", calendar, creds, Some("1"), &[], Some(body))
+            .request("REPORT", calendar, Some(creds), Some("1"), &[], Some(body))
             .await?;
         if resp.status != StatusCode::MULTI_STATUS {
             return Err(CalError::from_status(resp.status));
@@ -336,12 +342,21 @@ impl Client {
     }
 
     pub async fn get(&self, url: &Url, creds: &Credentials<'_>) -> Result<(String, String), CalError> {
-        let resp = self.request("GET", url, creds, None, &[], None).await?;
+        let resp = self.request("GET", url, Some(creds), None, &[], None).await?;
         if !resp.status.is_success() {
             return Err(CalError::from_status(resp.status));
         }
         let etag = resp.etag.ok_or_else(|| CalError::invalid("Le serveur n'a pas renvoyé d'ETag"))?;
         Ok((etag, resp.body))
+    }
+
+    /// GET sans authentification : flux iCalendar publics (abonnements ICS).
+    pub async fn public_get(
+        &self,
+        url: &Url,
+        extra: &[(header::HeaderName, String)],
+    ) -> Result<Response, CalError> {
+        self.request("GET", url, None, None, extra, None).await
     }
 
     /// PUT avec précondition : `If-None-Match: *` pour une création, `If-Match` pour une modification.
@@ -356,7 +371,7 @@ impl Client {
             Some(etag) => (header::IF_MATCH, etag.to_string()),
             None => (header::IF_NONE_MATCH, "*".to_string()),
         };
-        let resp = self.request("PUT", url, creds, None, &[cond], Some(body)).await?;
+        let resp = self.request("PUT", url, Some(creds), None, &[cond], Some(body)).await?;
         match resp.status {
             s if s.is_success() => Ok(()),
             StatusCode::PRECONDITION_FAILED => Err(CalError::conflict()),
@@ -366,7 +381,7 @@ impl Client {
 
     pub async fn delete(&self, url: &Url, creds: &Credentials<'_>, etag: &str) -> Result<(), CalError> {
         let resp = self
-            .request("DELETE", url, creds, None, &[(header::IF_MATCH, etag.to_string())], None)
+            .request("DELETE", url, Some(creds), None, &[(header::IF_MATCH, etag.to_string())], None)
             .await?;
         match resp.status {
             s if s.is_success() => Ok(()),

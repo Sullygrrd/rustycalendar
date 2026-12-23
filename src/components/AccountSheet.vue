@@ -1,10 +1,31 @@
 <template>
   <div class="backdrop" @mousedown.self="emit('close')">
-    <form class="sheet" role="dialog" aria-modal="true" aria-labelledby="acc-title" @submit.prevent="step === 'form' ? connect() : save()">
-      <h2 id="acc-title">{{ account ? 'Compte CalDAV' : 'Ajouter un compte CalDAV' }}</h2>
+    <form class="sheet" role="dialog" aria-modal="true" aria-labelledby="acc-title" @submit.prevent="submit()">
+      <h2 id="acc-title">{{ account ? (isFeed ? 'Abonnement ICS' : 'Compte CalDAV') : 'Ajouter un compte' }}</h2>
+
+      <div v-if="!account" class="seg" role="radiogroup" aria-label="Type de compte">
+        <button type="button" role="radio" :aria-checked="mode === 'caldav'" :class="{ on: mode === 'caldav' }" @click="mode = 'caldav'">Compte CalDAV</button>
+        <button type="button" role="radio" :aria-checked="mode === 'ics'" :class="{ on: mode === 'ics' }" @click="mode = 'ics'">Abonnement ICS</button>
+      </div>
 
       <template v-if="step === 'form'">
-        <div class="group">
+        <div v-if="isFeed" class="group">
+          <div class="field">
+            <label for="a-url">Lien du calendrier</label>
+            <input
+              id="a-url"
+              ref="firstInput"
+              v-model="url"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              required
+              placeholder="https://exemple.fr/calendrier.ics"
+            />
+          </div>
+        </div>
+        <div v-else class="group">
           <div class="field">
             <label for="a-url">Adresse du serveur</label>
             <input
@@ -28,11 +49,16 @@
             <input id="a-pass" ref="passInput" v-model="password" type="password" autocomplete="current-password" required />
           </div>
         </div>
-        <p class="hint">
-          Nextcloud : l’adresse est celle de votre Nextcloud suivie de <code>/remote.php/dav</code>. Avec la validation en deux
-          étapes, créez un mot de passe d’application dans Paramètres personnels › Sécurité.
-        </p>
-        <p class="hint">Le mot de passe est rangé dans le Gestionnaire d’identification Windows, jamais dans l’app.</p>
+        <template v-if="isFeed">
+          <p class="hint">Collez le lien d’un calendrier au format <code>.ics</code> (<code>webcal://</code> fonctionne aussi). Pour Google Agenda : calendrier › Partager avec d’autres personnes › « Adresse iCal secrète » (calendrier public uniquement). Le calendrier est en lecture seule et se rafraîchit tout seul.</p>
+        </template>
+        <template v-else>
+          <p class="hint">
+            Nextcloud : l’adresse est celle de votre Nextcloud suivie de <code>/remote.php/dav</code>. Avec la validation en deux
+            étapes, créez un mot de passe d’application dans Paramètres personnels › Sécurité.
+          </p>
+          <p class="hint">Le mot de passe est rangé dans le Gestionnaire d’identification Windows, jamais dans l’app.</p>
+        </template>
       </template>
 
       <template v-else>
@@ -52,7 +78,7 @@
       <div class="actions">
         <button v-if="step === 'pick'" type="button" class="btn back" :disabled="busy" @click="step = 'form'">Retour</button>
         <button type="button" class="btn" :disabled="busy" @click="emit('close')">Annuler</button>
-        <button v-if="step === 'form'" type="submit" class="btn-primary" :disabled="busy || !canConnect">{{ busy ? 'Connexion…' : 'Se connecter' }}</button>
+        <button v-if="step === 'form'" type="submit" class="btn-primary" :disabled="busy || !canConnect">{{ busy ? (isFeed ? 'Chargement…' : 'Connexion…') : (isFeed ? (account ? 'Mettre à jour le lien' : 'Ajouter le calendrier') : 'Se connecter') }}</button>
         <button v-else type="submit" class="btn-primary" :disabled="busy || enabled.length === 0">
           {{ busy ? 'Synchronisation…' : account ? 'Enregistrer' : 'Ajouter le compte' }}
         </button>
@@ -64,7 +90,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Account, CalendarInfo } from '../calendars';
-import { discover, errorMessage, saveAccount } from '../caldav';
+import { addFeed, discover, errorMessage, saveAccount } from '../caldav';
 
 const props = defineProps<{ account?: Account | null }>();
 const emit = defineEmits<{ close: []; toast: [message: string] }>();
@@ -72,6 +98,10 @@ const emit = defineEmits<{ close: []; toast: [message: string] }>();
 const step = ref<'form' | 'pick'>('form');
 const url = ref(props.account?.url ?? '');
 const username = ref(props.account?.username ?? '');
+const mode = ref<'caldav' | 'ics'>(props.account?.kind === 'ics' ? 'ics' : 'caldav');
+
+// Un compte ICS, ou un nouvel abonnement choisi, n'utilise ni identifiant ni mot de passe.
+const isFeed = computed(() => mode.value === 'ics' || props.account?.kind === 'ics');
 // Le mot de passe ne vit que dans ce formulaire, puis part vers Rust. Il n'est jamais relu.
 const password = ref('');
 const found = ref<CalendarInfo[]>([]);
@@ -79,7 +109,30 @@ const enabled = ref<string[]>([]);
 const busy = ref(false);
 const error = ref('');
 
-const canConnect = computed(() => url.value.trim() !== '' && username.value.trim() !== '' && password.value !== '');
+const canConnect = computed(() =>
+  isFeed.value ? url.value.trim() !== '' : url.value.trim() !== '' && username.value.trim() !== '' && password.value !== ''
+);
+
+function submit() {
+  if (isFeed.value) void feedSubmit();
+  else if (step.value === 'form') void connect();
+  else void save();
+}
+
+async function feedSubmit() {
+  if (busy.value || !canConnect.value) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    const saved = await addFeed(url.value, props.account?.id);
+    emit('toast', `${saved.label} : calendrier synchronisé (lecture seule)`);
+    emit('close');
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    busy.value = false;
+  }
+}
 
 function tagsOf(c: CalendarInfo): string {
   const parts = [];
@@ -145,8 +198,8 @@ const firstInput = ref<HTMLInputElement | null>(null);
 const passInput = ref<HTMLInputElement | null>(null);
 const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy.value && emit('close');
 onMounted(() => {
-  // Compte existant (mot de passe refusé) : directement au mot de passe.
-  void nextTick(() => (props.account ? passInput.value : firstInput.value)?.focus());
+  // Abonnement ICS ou nouveau compte : directement sur l'adresse. Compte existant avec mot de passe refusé : au mot de passe.
+  void nextTick(() => (isFeed.value || !props.account ? firstInput.value : passInput.value)?.focus());
   window.addEventListener('keydown', onKey);
 });
 onBeforeUnmount(() => {
@@ -302,5 +355,36 @@ h2 {
 
 .actions .back {
   margin-right: auto;
+}
+
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--card);
+  border-radius: 9px;
+}
+
+.seg button {
+  flex: 1;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.seg button.on {
+  background: var(--seg-on, rgba(255, 255, 255, 0.12));
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 </style>

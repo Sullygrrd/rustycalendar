@@ -68,7 +68,8 @@
         </div>
         <div v-if="menuFor === a.id" class="menu" role="menu">
           <button type="button" role="menuitem" @click="refresh">Actualiser</button>
-          <button type="button" role="menuitem" @click="editAccount(a.id)">Mot de passe et calendriers…</button>
+          <button v-if="a.kind === 'ics'" type="button" role="menuitem" @click="editAccount(a.id)">Modifier le lien…</button>
+          <button v-else type="button" role="menuitem" @click="editAccount(a.id)">Mot de passe et calendriers…</button>
           <button type="button" role="menuitem" class="danger" @click="askRemove(a.id)">Supprimer le compte…</button>
         </div>
         <div v-if="confirmFor === a.id" class="confirm" role="alertdialog" aria-label="Supprimer le compte">
@@ -91,7 +92,7 @@
 
       <button type="button" class="add-acc" @click="emit('add-account')">
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
-        Ajouter un compte CalDAV
+        Ajouter un compte CalDAV ou un lien ICS
       </button>
     </section>
 
@@ -165,7 +166,8 @@ function remove(id: string) {
   void removeAccount(id);
 }
 
-const needsPassword = (a: Account) => a.error?.code === 'auth' || a.error?.code === 'no_password';
+// Les abonnements ICS n'ont pas de mot de passe : rien à demander.
+const needsPassword = (a: Account) => a.kind !== 'ics' && (a.error?.code === 'auth' || a.error?.code === 'no_password');
 
 function statusOf(a: Account): string {
   if (a.error) return a.error.message;

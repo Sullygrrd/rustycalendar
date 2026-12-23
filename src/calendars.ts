@@ -54,11 +54,15 @@ export interface RemoteCalendar {
   enabled: boolean;
 }
 
+export type AccountKind = 'caldav' | 'ics';
+
 export interface Account {
   id: string;
   url: string;
   username: string;
   label: string;
+  /** 'ics' : abonnement public (flux .ics), sans mot de passe ; absent = CalDAV. */
+  kind?: AccountKind;
   calendars: RemoteCalendar[];
   syncedAt: string | null;
   error: { code: string; message: string } | null;
@@ -67,6 +71,9 @@ export interface Account {
 interface CacheEntry {
   ctag: string | null;
   items: RemoteItem[];
+  /** Pour les abonnements ICS : conditionne la prochaine requête. */
+  etag?: string | null;
+  lastModified?: string | null;
 }
 
 export const cal = reactive({

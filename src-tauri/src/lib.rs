@@ -226,7 +226,8 @@ pub fn run() {
             caldav::caldav_forget_account,
             caldav::caldav_sync,
             caldav::caldav_save_item,
-            caldav::caldav_delete_item
+            caldav::caldav_delete_item,
+            caldav::feed::ics_feed_fetch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -117,12 +117,69 @@ export async function saveAccount(input: {
   return stored;
 }
 
+/** Libellé lisible pour un abonnement ICS, déduit de l'adresse. */
+function feedLabel(url: string): string {
+  try {
+    const u = new URL(url.includes('://') ? url : `https://${url}`);
+    return u.hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** Ajoute (ou remplace) un abonnement ICS : télécharge le flux, puis le synchronise. */
+export async function addFeed(urlInput: string, id?: string): Promise<Account> {
+  const url = urlInput.trim();
+  const { start, end } = syncWindow();
+  const result = await invokeCal<FeedResult>('ics_feed_fetch', {
+    url,
+    knownEtag: null,
+    knownLastModified: null,
+    start,
+    end
+  });
+  if (result.components.length === 0) {
+    throw { code: 'invalid', message: 'Ce flux ne contient ni événements ni tâches' } satisfies CalErr;
+  }
+  const accountId = id ?? `feed-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  const previous = cal.accounts.find((a) => a.id === accountId);
+  const account: Account = {
+    id: accountId,
+    url,
+    username: '',
+    label: result.name?.trim() || feedLabel(url),
+    kind: 'ics',
+    calendars: [
+      {
+        url,
+        name: result.name?.trim() || feedLabel(url),
+        color: null,
+        components: result.components,
+        writable: false,
+        enabled: true
+      }
+    ],
+    syncedAt: new Date().toISOString(),
+    error: null
+  };
+  if (previous) Object.assign(previous, account);
+  else cal.accounts.push(account);
+  const key = cacheKey(accountId, url);
+  delete cal.cache[key];
+  cal.cache[key] = Object.assign({ items: result.items, etag: result.etag, lastModified: result.lastModified, ctag: result.etag }, { window: start });
+  saveCalendars();
+  return account;
+}
+
 /** Retire le compte : mot de passe et copie locale effacés, rien n'est touché sur le serveur. */
 export async function removeAccount(id: string): Promise<void> {
-  try {
-    await invokeCal('caldav_forget_account', { accountId: id });
-  } catch (e) {
-    if (toCalErr(e).code !== 'browser') notify(`Mot de passe non effacé : ${errorMessage(e)}`);
+  // Les abonnements ICS n'ont aucun mot de passe rangé.
+  if (cal.accounts.find((a) => a.id === id)?.kind !== 'ics') {
+    try {
+      await invokeCal('caldav_forget_account', { accountId: id });
+    } catch (e) {
+      if (toCalErr(e).code !== 'browser') notify(`Mot de passe non effacé : ${errorMessage(e)}`);
+    }
   }
   cal.accounts = cal.accounts.filter((a) => a.id !== id);
   for (const key of Object.keys(cal.cache)) if (key.startsWith(`${id}|`)) delete cal.cache[key];
@@ -151,6 +208,15 @@ interface SyncResult {
   items: RemoteItem[];
 }
 
+interface FeedResult {
+  changed: boolean;
+  name: string | null;
+  etag: string | null;
+  lastModified: string | null;
+  components: string[];
+  items: RemoteItem[];
+}
+
 interface CacheWindow {
   window?: string;
 }
@@ -160,7 +226,25 @@ async function syncCalendar(account: Account, calendar: RemoteCalendar, force: b
   const cached = cal.cache[key] as (typeof cal.cache)[string] & CacheWindow | undefined;
   const { start, end } = syncWindow();
   // La fenêtre avance chaque mois : on recharge alors même si le calendrier n'a pas changé.
-  const known = !force && cached?.window === start ? cached.ctag : null;
+  const fresh = force || cached?.window !== start;
+  if (account.kind === 'ics') {
+    const known = fresh ? null : cached;
+    const result = await invokeCal<FeedResult>('ics_feed_fetch', {
+      url: calendar.url,
+      knownEtag: known?.etag ?? null,
+      knownLastModified: known?.lastModified ?? null,
+      start,
+      end
+    });
+    if (result.changed || !cached) {
+      cal.cache[key] = Object.assign(
+        { items: result.items, etag: result.etag, lastModified: result.lastModified, ctag: result.etag },
+        { window: start }
+      );
+    }
+    return;
+  }
+  const known = !fresh ? cached?.ctag ?? null : null;
   const result = await invokeCal<SyncResult>('caldav_sync', {
     accountId: account.id,
     username: account.username,

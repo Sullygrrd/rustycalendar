@@ -5,6 +5,7 @@
 //! elles-mêmes à partir de l'identifiant du compte.
 
 mod client;
+pub mod feed;
 mod ical;
 mod secret;
 

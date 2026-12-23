@@ -3,6 +3,17 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
+## [0.2.2] - 2026-12-23
+
+### ✨ Nouveautés
+- **Abonnements ICS sans compte** : ajoute un calendrier simplement via son lien `.ics` (lecture seule), sans mot de passe ni configuration d'authentification. Idéal pour les calendriers de fac et Google Agenda (via l'« Adresse iCal secrète » d'un calendrier partagé).
+- **Rafraîchissement malin des liens** : les flux ICS sont rechargés avec ETag/Last-Modified — rien n'est re-téléchargé si le calendrier n'a pas changé.
+- **Sélecteur de type de compte** dans la fenêtre d'ajout : « Compte CalDAV » ou « Abonnement ICS », avec un guide pas à pas pour trouver le lien Google Agenda.
+
+### 🔧 Améliorations
+- Les comptes ICS ont un menu adapté (Actualiser / Modifier le lien… / Supprimer) sans demande de mot de passe.
+- Modification du lien d'un abonnement existant directement depuis l'application.
+
 ## [0.2.1] - 2026-12-23
 
 ### 🎨 Icône
