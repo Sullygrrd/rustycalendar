@@ -8,6 +8,7 @@
 import { computed, reactive } from 'vue';
 import type { Event, EventType, Priorite, RemoteCategory, RemoteRef, Task, TaskStatus, TaskType } from './types';
 import { broadcast } from './platform';
+import { readJson, writeJson } from './vault';
 
 export const CAL_KEYS = {
   accounts: 'rustycalendar_caldav_accounts',
@@ -86,38 +87,29 @@ export const cacheKey = (accountId: string, calendarUrl: string): string => `${a
 
 // ---------- Lecture et écriture du stockage ----------
 
-function readJson<T>(key: string, fallback: T): T {
-  const raw = localStorage.getItem(key);
-  if (raw === null) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    console.error(`Lecture impossible de ${key}, valeur ignorée`);
-    return fallback;
-  }
-}
-
-export function loadCalendars(): void {
+export async function loadCalendars(): Promise<void> {
   cal.localVisible = localStorage.getItem(CAL_KEYS.localVisible) !== '0';
-  const accounts = readJson<Account[]>(CAL_KEYS.accounts, []);
+  const [accounts, cache] = await Promise.all([
+    readJson<Account[]>(CAL_KEYS.accounts, 'caldav', []),
+    readJson<Record<string, CacheEntry>>(CAL_KEYS.cache, 'caldav', {})
+  ]);
   cal.accounts = Array.isArray(accounts) ? accounts.filter((a) => a && a.id && Array.isArray(a.calendars)) : [];
-  const cache = readJson<Record<string, CacheEntry>>(CAL_KEYS.cache, {});
   cal.cache = cache && typeof cache === 'object' ? cache : {};
   installColors();
 }
 
-export function saveCalendars(notify = true): void {
+export async function saveCalendars(notify = true): Promise<void> {
   localStorage.setItem(CAL_KEYS.localVisible, cal.localVisible ? '1' : '0');
-  localStorage.setItem(CAL_KEYS.accounts, JSON.stringify(cal.accounts));
   try {
-    localStorage.setItem(CAL_KEYS.cache, JSON.stringify(cal.cache));
+    await writeJson(CAL_KEYS.accounts, cal.accounts, 'caldav');
+    await writeJson(CAL_KEYS.cache, cal.cache, 'caldav');
   } catch (e) {
     // Stockage plein : la copie hors ligne est perdue, les données restent sur le serveur.
     console.error('Copie locale des calendriers trop volumineuse', e);
     localStorage.removeItem(CAL_KEYS.cache);
   }
   installColors();
-  if (notify) void broadcast('data-changed');
+  if (notify) await broadcast('data-changed');
 }
 
 // ---------- Couleurs des calendriers ----------

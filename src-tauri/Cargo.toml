@@ -32,6 +32,8 @@ serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "system-proxy"] }
 # Mot de passe dans le Gestionnaire d'identification Windows (Trousseau sur macOS, Secret Service sous Linux)
 keyring = "4.2"
+# Aléa système pour générer les clés de chiffrement du stockage local (src/vault.rs)
+getrandom = "0.3"
 # Lecture des réponses XML (PROPFIND, REPORT)
 roxmltree = "0.21"
 # Dates, fuseaux horaires et récurrences iCalendar

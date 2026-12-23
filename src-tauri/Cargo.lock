@@ -3917,6 +3917,7 @@ version = "0.2.4"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "getrandom 0.3.4",
  "keyring",
  "reqwest",
  "roxmltree",

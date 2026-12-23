@@ -12,6 +12,7 @@ import type { Event, EventType, Priorite, Task, TaskStatus, TaskType } from './t
 import { generateMockEvents, generateMockTasks } from './mock-data';
 import { addDays, dayKey, startOfDay } from './dates';
 import { broadcast, onEvent } from './platform';
+import { readJson, writeJson } from './vault';
 import { CAL_KEYS, cal, loadCalendars, remoteEvents, remoteTasks } from './calendars';
 import { toggleRemoteTask } from './caldav';
 
@@ -108,24 +109,15 @@ function parseTasks(raw: unknown): Task[] {
   return out;
 }
 
-function readJson(key: string): unknown {
-  const raw = localStorage.getItem(key);
-  if (raw === null) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    console.error(`Lecture impossible de ${key}, valeur ignorée`);
-    return [];
-  }
-}
-
 // ---------- Chargement et sauvegarde ----------
 
-/** Relit tout le stockage. Au tout premier lancement, écrit les données de démonstration. */
-export function loadAll(): void {
-  loadCalendars();
-  const rawEvents = readJson(KEYS.events);
-  const rawTasks = readJson(KEYS.tasks);
+/** Relit tout le stockage (chiffré si le coffre Windows est disponible). Au tout premier
+ *  lancement, écrit les données de démonstration. */
+export async function loadAll(): Promise<void> {
+  const calP = loadCalendars();
+  const rawEvents = await readJson<unknown>(KEYS.events, 'events', null);
+  const rawTasks = await readJson<unknown>(KEYS.tasks, 'tasks', null);
+  await calP;
   if (rawEvents === null && rawTasks === null) {
     store.events = generateMockEvents();
     store.tasks = generateMockTasks();
@@ -136,11 +128,18 @@ export function loadAll(): void {
   store.tasks = parseTasks(rawTasks);
 }
 
-function persist(notify = true): void {
-  localStorage.setItem(KEYS.events, JSON.stringify(store.events));
-  localStorage.setItem(KEYS.tasks, JSON.stringify(store.tasks));
-  localStorage.setItem(KEYS.date, new Date().toISOString());
-  if (notify) void broadcast('data-changed');
+/** Sauvegarde les événements et tâches (chiffrés), puis notifie les autres fenêtres. */
+export function persist(notify = true): void {
+  void (async () => {
+    try {
+      await writeJson(KEYS.events, store.events, 'events');
+      await writeJson(KEYS.tasks, store.tasks, 'tasks');
+      localStorage.setItem(KEYS.date, new Date().toISOString());
+      if (notify) await broadcast('data-changed');
+    } catch (e) {
+      console.error('Écriture du stockage locale impossible', e);
+    }
+  })();
 }
 
 let syncStarted = false;
@@ -151,9 +150,9 @@ export function startSync(): void {
   syncStarted = true;
   const watched: string[] = [KEYS.events, KEYS.tasks, ...Object.values(CAL_KEYS)];
   window.addEventListener('storage', (e) => {
-    if (e.key && watched.includes(e.key)) loadAll();
+    if (e.key && watched.includes(e.key)) void loadAll();
   });
-  void onEvent('data-changed', () => loadAll());
+  void onEvent('data-changed', () => void loadAll());
 }
 
 // ---------- Lecture ----------

@@ -1,6 +1,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
 mod caldav;
+mod vault;
 
 use serde::Serialize;
 use tauri::{
@@ -227,7 +228,8 @@ pub fn run() {
             caldav::caldav_sync,
             caldav::caldav_save_item,
             caldav::caldav_delete_item,
-            caldav::feed::ics_feed_fetch
+            caldav::feed::ics_feed_fetch,
+            vault::vault_key
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -107,7 +107,7 @@ import AccountSheet from './components/AccountSheet.vue';
 import YearView from './components/YearView.vue';
 import RemindersView from './components/RemindersView.vue';
 
-loadAll();
+void loadAll();
 startSync();
 
 const widgetInfo = currentWidget();

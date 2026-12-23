@@ -110,7 +110,7 @@ export async function saveAccount(input: {
   };
   if (previous) Object.assign(previous, account);
   else cal.accounts.push(account);
-  saveCalendars();
+  void saveCalendars();
 
   const stored = cal.accounts.find((a) => a.id === id) as Account;
   await syncAccount(stored, true);
@@ -167,7 +167,7 @@ export async function addFeed(urlInput: string, id?: string): Promise<Account> {
   const key = cacheKey(accountId, url);
   delete cal.cache[key];
   cal.cache[key] = Object.assign({ items: result.items, etag: result.etag, lastModified: result.lastModified, ctag: result.etag }, { window: start });
-  saveCalendars();
+  void saveCalendars();
   return account;
 }
 
@@ -183,7 +183,7 @@ export async function removeAccount(id: string): Promise<void> {
   }
   cal.accounts = cal.accounts.filter((a) => a.id !== id);
   for (const key of Object.keys(cal.cache)) if (key.startsWith(`${id}|`)) delete cal.cache[key];
-  saveCalendars();
+  void saveCalendars();
 }
 
 export function setCalendarEnabled(accountId: string, url: string, enabled: boolean): void {
@@ -191,13 +191,13 @@ export function setCalendarEnabled(accountId: string, url: string, enabled: bool
   const calendar = account?.calendars.find((c) => c.url === url);
   if (!account || !calendar) return;
   calendar.enabled = enabled;
-  saveCalendars();
+  void saveCalendars();
   if (enabled && !cal.cache[cacheKey(accountId, url)]) void syncCalendar(account, calendar, true).then(() => saveCalendars());
 }
 
 export function setLocalVisible(visible: boolean): void {
   cal.localVisible = visible;
-  saveCalendars();
+  void saveCalendars();
 }
 
 // ---------- Lecture ----------
@@ -269,7 +269,7 @@ async function syncAccount(account: Account, force = false): Promise<void> {
   } catch (e) {
     account.error = toCalErr(e);
   }
-  saveCalendars();
+  void saveCalendars();
 }
 
 let running: Promise<void> | null = null;
@@ -379,7 +379,7 @@ async function resyncAfterConflict(account: Account, calendarUrl: string): Promi
   } catch {
     // Le message de conflit reste le plus utile ; la prochaine synchronisation réessaiera.
   }
-  saveCalendars();
+  void saveCalendars();
   notify('Modifié ailleurs entre-temps : la version du serveur est conservée');
 }
 
@@ -407,7 +407,7 @@ export async function saveRemote(
     const entry = cal.cache[key] ?? { ctag: null, items: [] };
     entry.items = entry.items.filter((i) => i.href !== saved.href && i.href !== existing?.href).concat(saved.items);
     cal.cache[key] = entry;
-    saveCalendars();
+    void saveCalendars();
   } catch (e) {
     const err = toCalErr(e);
     if (err.code === 'conflict') await resyncAfterConflict(account, target.calendarUrl);
@@ -427,7 +427,7 @@ export async function deleteRemote(ref: RemoteRef): Promise<void> {
     });
     const entry = cal.cache[cacheKey(account.id, ref.calendarUrl)];
     if (entry) entry.items = entry.items.filter((i) => i.href !== ref.href);
-    saveCalendars();
+    void saveCalendars();
   } catch (e) {
     const err = toCalErr(e);
     if (err.code === 'conflict') await resyncAfterConflict(account, ref.calendarUrl);
