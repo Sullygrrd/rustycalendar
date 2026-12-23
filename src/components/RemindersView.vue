@@ -84,35 +84,6 @@
         </div>
       </section>
 
-      <!-- Événements à venir, section repliable en bas de page -->
-      <section class="source">
-        <button type="button" class="src-head" :aria-expanded="isOpen('events')" @click="toggleSource('events')">
-          <h3>Événements à venir</h3>
-          <svg class="chev" :class="{ open: isOpen('events') }" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-        <div v-if="isOpen('events')" class="src-body">
-          <template v-for="g in eventGroups" :key="g.key">
-            <h4 class="group-title">{{ g.title }}</h4>
-            <button
-              v-for="e in g.events"
-              :key="e.id"
-              type="button"
-              class="task event"
-              :class="'t-' + colorOfEvent(e)"
-              @click="openEvent(e, $event)"
-            >
-              <span class="dot" aria-hidden="true" />
-              <div class="body">
-                <span class="title" :class="{ allDay: e.allDay }">{{ e.title || 'Sans titre' }}</span>
-                <p class="desc">{{ timeRange(e) }}{{ e.location ? ' · ' + e.location : '' }}</p>
-              </div>
-            </button>
-          </template>
-          <p v-if="eventGroups.length === 0" class="empty-sm">Rien de prévu</p>
-        </div>
-      </section>
     </template>
 
     <!-- ---------- Écran liste (mosaïque ou section sélectionnés) ---------- -->
@@ -157,18 +128,16 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
-import type { DetailTarget, Event, Task } from '../types';
+import type { DetailTarget, Task } from '../types';
 import { addDays, cap, fmtTime, sameDay, startOfDay } from '../dates';
 import { allTasks, priorityMarks, toggleTask, upcomingEvents } from '../store';
-import { colorOfEvent, colorOfTask, timeRange } from '../labels';
+import { colorOfTask } from '../labels';
 import { cal } from '../calendars';
 
 const emit = defineEmits<{ 'open-detail': [target: DetailTarget] }>();
 
 const today = startOfDay(new Date());
 const tomorrow = addDays(today, 1);
-// Dimanche de la semaine courante (semaine commençant le lundi).
-const weekEnd = addDays(today, (7 - today.getDay()) % 7);
 
 const countLabel = computed(() => {
   const tasks = allTasks();
@@ -179,15 +148,6 @@ const countLabel = computed(() => {
   if (events.length > 0) parts.push(`${events.length} ${events.length > 1 ? 'événements' : 'événement'} à venir`);
   return parts.length ? parts.join(' · ') : 'Rien de prévu';
 });
-
-/** Groupe d'une date : Aujourd'hui / Demain / Cette semaine / Plus tard. */
-function groupTitle(d: Date): string {
-  const day = startOfDay(d);
-  if (sameDay(day, today)) return 'Aujourd\u2019hui';
-  if (sameDay(day, tomorrow)) return 'Demain';
-  if (day < weekEnd) return 'Cette semaine';
-  return 'Plus tard';
-}
 
 // ---------- Listes intelligentes (mosaïque) ----------
 
@@ -328,38 +288,6 @@ function fmtDay(d: Date): string {
   return cap(d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }));
 }
 
-// ---------- Événements à venir ----------
-
-interface EventGroup {
-  key: string;
-  title: string;
-  events: Event[];
-}
-
-const eventGroups = computed<EventGroup[]>(() => {
-  const events = upcomingEvents();
-  const buckets: EventGroup[] = [];
-  const put = (key: string, title: string, list: Event[]) => {
-    if (list.length) buckets.push({ key, title, events: list });
-  };
-  const todayList: Event[] = [];
-  const tomorrowList: Event[] = [];
-  const weekList: Event[] = [];
-  const laterList: Event[] = [];
-  for (const e of events) {
-    const group = groupTitle(e.startDate);
-    if (group === 'Aujourd\u2019hui') todayList.push(e);
-    else if (group === 'Demain') tomorrowList.push(e);
-    else if (group === 'Cette semaine') weekList.push(e);
-    else laterList.push(e);
-  }
-  put('today', 'Aujourd\u2019hui', todayList);
-  put('tomorrow', 'Demain', tomorrowList);
-  put('week', 'Cette semaine', weekList);
-  put('later', 'Plus tard', laterList);
-  return buckets;
-});
-
 // ---------- Actions ----------
 
 /** Fiche de détail ancrée à côté de la ligne cliquée. */
@@ -372,9 +300,6 @@ function openTask(t: Task, e: MouseEvent) {
   emit('open-detail', { kind: 'task', id: t.id, anchor: anchorOf(e) });
 }
 
-function openEvent(ev: Event, e: MouseEvent) {
-  emit('open-detail', { kind: 'event', id: ev.id, anchor: anchorOf(e) });
-}
 </script>
 
 <style scoped>
@@ -554,19 +479,6 @@ h2 {
 
 .chev-right {
   flex: none;
-  color: var(--fg2);
-}
-
-.group-title {
-  margin: 10px 4px 2px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--fg2);
-}
-
-.empty-sm {
-  margin: 8px 4px;
-  font-size: 12px;
   color: var(--fg2);
 }
 

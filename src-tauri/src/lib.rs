@@ -205,6 +205,8 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec![AUTOSTART_FLAG]),
         ))
+        // Mises à jour automatiques depuis les Releases GitHub.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             build_tray(app.handle())?;
             // La fenêtre principale est créée cachée (tauri.conf.json) :

@@ -1,0 +1,47 @@
+name: Release
+
+# Déclenché par un tag de version (ex. v0.2.0) poussé sur GitHub :
+# 1. construit l'app Windows,
+# 2. signe les artefacts avec la clé privée stockée en secret GitHub (TAURI_PRIVATE_KEY),
+# 3. crée une Release avec les instalateurs + latest.json (manifeste des mises à jour).
+#
+# Les apps déjà installées vérifient ce manifeste au lancement et se mettent
+# à jour automatiquement (tauri-plugin-updater, cf. src-tauri/tauri.conf.json).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Droits nécessaires pour créer la Release et y attacher les artefacts.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installation de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dépendances
+        run: npm ci
+
+      - name: Build et publication de la Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Clé privée de signature (générée avec `tauri signer generate`, sans mot de passe).
+          # À stocker dans Settings > Secrets and variables > Actions du dépôt GitHub.
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'RustyCalendar ${{ github.ref_name }}'
+          releaseBody: 'Nouvelle version de RustyCalendar — agenda et rappels CalDAV pour Windows.'
+          releaseDraft: false
+          prerelease: false

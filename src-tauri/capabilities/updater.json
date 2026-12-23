@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "updater",
+  "description": "Mises à jour automatiques : fenêtre principale uniquement",
+  "windows": ["main"],
+  "permissions": [
+    "updater:default"
+  ]
+}

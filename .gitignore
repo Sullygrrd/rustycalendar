@@ -18,6 +18,9 @@ src-tauri/target
 # Sauvegardes locales de développement
 _sauvegarde_*/
 
+# Clé privée de signature des mises à jour : JAMAIS dans le dépôt
+src-tauri/keys/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

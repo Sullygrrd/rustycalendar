@@ -22,6 +22,14 @@
     />
 
     <main class="main">
+      <UpdateBanner
+        v-if="update && !updateDismissed"
+        :version="update.version"
+        :installing="updateInstalling"
+        :progress="updateProgress"
+        @install="doInstall"
+        @dismiss="updateDismissed = true"
+      />
       <AppToolbar
         :view="view"
         @toggle-sidebar="sidebarOpen = !sidebarOpen"
@@ -72,14 +80,17 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { DetailTarget, ViewMode } from './types';
 import { addDays, addMonths, isToday, startOfDay } from './dates';
 import { findEvent, findTask, loadAll, startSync } from './store';
 import { onEvent } from './platform';
 import { cal, type Account } from './calendars';
+import type { Update } from '@tauri-apps/plugin-updater';
 import { startAutoSync } from './caldav';
+import { findUpdate, installUpdate } from './updates';
 import { toastBus } from './notify';
+import UpdateBanner from './components/UpdateBanner.vue';
 import { currentWidget, restoreWidgets } from './widgets';
 import AppSidebar from './components/AppSidebar.vue';
 import AppToolbar from './components/AppToolbar.vue';
@@ -115,6 +126,26 @@ const sheetAt = ref<Date | null>(null);
 const accountSheet = ref<{ account: Account | null } | null>(null);
 const galleryOpen = ref(false);
 const toast = ref<string | null>(null);
+
+// ---------- Mise à jour de l'application ----------
+// shallowRef : Update est une classe (champs privés), un ref profond la déformerait.
+const update = shallowRef<Update | null>(null);
+const updateDismissed = ref(false);
+const updateInstalling = ref(false);
+const updateProgress = ref(0);
+
+async function doInstall() {
+  if (!update.value) return;
+  updateInstalling.value = true;
+  updateProgress.value = 0;
+  try {
+    // L'installateur remplace l'app et relance RustyCalendar tout seul.
+    await installUpdate(update.value, (p) => (updateProgress.value = p));
+  } catch (e) {
+    updateInstalling.value = false;
+    showToast(`Échec de la mise à jour : ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 
 let toastTimer = 0;
 function showToast(message: string) {
@@ -265,6 +296,8 @@ onMounted(async () => {
   // Calendriers CalDAV : au lancement, puis toutes les 15 minutes (fenêtre principale seulement).
   startAutoSync();
   await restoreWidgets();
+  // Mises à jour : vérification silencieuse au lancement (pas en mode dev).
+  if (!import.meta.env.DEV) void findUpdate().then((u) => (update.value = u));
 });
 onBeforeUnmount(() => unlisten?.());
 </script>

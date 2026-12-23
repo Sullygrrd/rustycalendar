@@ -15,7 +15,6 @@
 Inspirée des listes de l'app Rappels d'Apple, avec une mosaïque de listes intelligentes :
 - **Aujourd'hui**, **Planifiées**, **Toutes**, **Urgentes**, **Terminées**, **Sans échéance**
 - Sections repliables par source : « Cet appareil » + chaque compte CalDAV, avec une ligne par liste et compteur
-- Section « Événements à venir » en bas
 
 ### 🔗 Comptes CalDAV
 - Connexion à plusieurs comptes (Nextcloud, etc.) avec identifiant + mot de passe (token d'application)
@@ -67,11 +66,24 @@ npm run tauri build   # build de production (.msi + .exe dans src-tauri/target/r
 2. Cliquez pour ajouter un compte : adresse du serveur (ex. `https://cloud.exemple.com/nextcloud`), identifiant et mot de passe (un *token d'application* est recommandé).
 3. Cochez les listes que vous voulez synchroniser — les tâches comme les événements apparaissent ensuite dans la vue Rappels, le calendrier et les widgets.
 
+### 🔄 Mises à jour automatiques
+RustyCalendar vérifie les nouvelles versions au lancement (application installée uniquement) et propose de les installer depuis un bandeau en haut de la fenêtre, avec barre de progression. L'installation remplace l'app et la relance automatiquement.
+
+Les mises à jour sont publiées sur les **Releases GitHub** et signées avec une clé Ed25519 : seules les paquets publiés sur le dépôt officiel sont acceptés.
+
 ## 🛠️ Technologies
 
 - **Front-end** : Vue 3 + TypeScript + Vite
 - **Back-end** : Rust (Tauri 2) — requêtes CalDAV, stockage local, windows multiples
 - **Format** : iCal / VCALENDAR pour les échanges CalDAV (support des séries récurrentes via `rrule`)
+- **Mises à jour** : `tauri-plugin-updater` + GitHub Actions (`tauri-action`) pour publier une Release signée sur chaque tag `v*`
+
+### Publier une nouvelle version
+1. Modifier la version dans `package.json`, `src-tauri/Cargo.toml` et `src-tauri/tauri.conf.json`.
+2. Pousser le commit, puis créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0`.
+3. La CI ([`.github/workflows/release.yml`](.github/workflows/release.yml)) build l'app Windows, signe les artefacts et publie la Release avec `latest.json` — les apps déjà installées se mettent à jour d'elles-mêmes.
+
+> La clé privée de signature doit être ajoutée dans **Settings → Secrets and variables → Actions** du dépôt, sous le nom `TAURI_PRIVATE_KEY` (contenu du fichier `src-tauri/keys/rustycalendar.key`, sans mot de passe). Cette clé ne doit jamais être versée dans le dépôt.
 
 ## 📄 Licence
 
