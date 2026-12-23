@@ -38,7 +38,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Clé privée de signature (générée avec `tauri signer generate`, sans mot de passe).
           # À stocker dans Settings > Secrets and variables > Actions du dépôt GitHub.
+          # Tauri 2 lit TAURI_SIGNING_PRIVATE_KEY (TAURI_PRIVATE_KEY = ancien nom v1) : on passe les deux.
           TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'RustyCalendar ${{ github.ref_name }}'
