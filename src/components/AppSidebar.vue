@@ -97,16 +97,6 @@
     </section>
 
     <section>
-      <h2>Types</h2>
-      <ul class="legend">
-        <li class="t-pro"><span class="dot" />Professionnel, travail</li>
-        <li class="t-perso"><span class="dot" />Personnel</li>
-        <li class="t-sante"><span class="dot" />Santé</li>
-        <li class="t-autre"><span class="dot" />Autre</li>
-      </ul>
-    </section>
-
-    <section>
       <h2>Priorité des tâches</h2>
       <ul class="legend">
         <li><span class="marks">!</span>Basse</li>
@@ -302,13 +292,6 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--tc);
 }
 
 .marks {

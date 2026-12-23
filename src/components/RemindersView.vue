@@ -10,17 +10,12 @@
         <p class="count">{{ countLabel }}</p>
       </header>
 
-      <!-- Mosaïque des listes intelligentes -->
+      <!-- Mosaïque des listes intelligentes, personnalisable :
+           masquer une liste via sa croix, la retrouver via le bouton « + » -->
       <div class="tiles">
-        <button
-          v-for="t in tiles"
-          :key="t.key"
-          type="button"
-          class="tile"
-          :style="{ background: t.bg }"
-          @click="select({ kind: 'smart', key: t.key, label: t.label })"
-        >
-          <span class="tile-top">
+        <div v-for="t in tiles" :key="t.key" class="tile-wrap">
+          <button type="button" class="tile" :style="{ background: t.bg }" @click="select({ kind: 'smart', key: t.key, label: t.label })">
+            <span class="tile-top">
             <!-- Icônes selon la liste -->
             <svg v-if="t.key === 'today'" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true">
               <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
@@ -45,10 +40,26 @@
               <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
               <path d="M8 14h8" stroke-linecap="round" />
             </svg>
-            <span class="tile-count">{{ t.count }}</span>
-          </span>
-          <span class="tile-label">{{ t.label }}</span>
-        </button>
+              <span class="tile-count">{{ t.count }}</span>
+            </span>
+            <span class="tile-label">{{ t.label }}</span>
+          </button>
+          <button type="button" class="tile-hide" :aria-label="`Masquer « ${t.label} »`" title="Masquer cette liste" @click="hideTile(t.key)">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+          </button>
+        </div>
+        <div class="tile-wrap add-wrap">
+          <button type="button" class="tile tile-add" :aria-expanded="addOpen" aria-label="Ajouter une liste masquée" @click="addOpen = !addOpen">
+            <span class="tile-top">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round" /></svg>
+            </span>
+            <span class="tile-label">Ajouter une liste</span>
+          </button>
+          <div v-if="addOpen" class="add-menu" role="menu" aria-label="Listes masquées">
+            <p v-if="hiddenTiles.length === 0" class="add-empty">Toutes les listes sont affichées.</p>
+            <button v-for="h in hiddenTiles" :key="h.key" type="button" role="menuitem" @click="showTile(h.key)">{{ labelOf(h) }}</button>
+          </div>
+        </div>
       </div>
 
       <!-- Sections par source : cet appareil puis comptes CalDAV, repliables -->
@@ -179,23 +190,67 @@ function smartTasks(key: SmartKey): Task[] {
   }
 }
 
+const ALL_SMART_KEYS: SmartKey[] = ['today', 'scheduled', 'all', 'urgent', 'done', 'undated'];
+
+interface TileDef {
+  key: SmartKey;
+  label: string;
+  bg: string;
+  list: (todo: Task[], tasks: Task[]) => Task[];
+}
+
+/** Listes disponibles : la mosaïque affiche celles qui ne sont pas masquées. */
+const TILE_DEFS: TileDef[] = [
+  { key: 'today', label: 'Aujourd\u2019hui', bg: 'linear-gradient(135deg, #6cb2ee, #3d7fd4)', list: (todo) => todo.filter((t) => t.dueDate !== null && sameDay(startOfDay(t.dueDate!), today)) },
+  { key: 'scheduled', label: 'Planifi\u00e9es', bg: 'linear-gradient(135deg, #e08a8a, #c26767)', list: (todo) => todo.filter((t) => t.dueDate !== null) },
+  { key: 'all', label: 'Toutes', bg: 'linear-gradient(135deg, #55555a, #3a3a3e)', list: (todo) => todo },
+  { key: 'urgent', label: 'Urgentes', bg: 'linear-gradient(135deg, #e58aa2, #d16884)', list: (todo) => todo.filter((t) => t.priority === 'haute') },
+  { key: 'done', label: 'Termin\u00e9es', bg: 'linear-gradient(135deg, #9a9ea6, #7c8088)', list: (_todo, tasks) => tasks.filter((t) => t.status === 'termine') },
+  { key: 'undated', label: 'Sans \u00e9ch\u00e9ance', bg: 'linear-gradient(135deg, #e2b269, #c98f3e)', list: (todo) => todo.filter((t) => t.dueDate === null) }
+];
+
+// Les listes masquées sont mémorisées sur cet appareil (localStorage).
+const HIDDEN_KEY = 'rustycalendar_reminder_hidden_tiles';
+
+function readHidden(): SmartKey[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((k): k is SmartKey => ALL_SMART_KEYS.includes(k));
+  } catch {
+    return [];
+  }
+}
+
+const hidden = ref<SmartKey[]>(readHidden());
+const addOpen = ref(false);
+
+const saveHidden = (): void => localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden.value));
+
+function hideTile(key: SmartKey): void {
+  if (!hidden.value.includes(key)) hidden.value.push(key);
+  saveHidden();
+  addOpen.value = false;
+}
+
+function showTile(key: SmartKey): void {
+  hidden.value = hidden.value.filter((k) => k !== key);
+  saveHidden();
+  addOpen.value = false;
+}
+
+const labelOf = (key: SmartKey): string => TILE_DEFS.find((d) => d.key === key)?.label ?? key;
+const hiddenTiles = computed<SmartKey[]>(() => ALL_SMART_KEYS.filter((k) => hidden.value.includes(k)));
+
 const tiles = computed<Tile[]>(() => {
   const tasks = allTasks();
   const todo = tasks.filter((t) => t.status !== 'termine');
-  const mk = (key: SmartKey, label: string, bg: string, list: Task[]): Tile => ({
-    key,
-    label,
-    bg,
-    count: list.length
-  });
-  return [
-    mk('today', 'Aujourd\u2019hui', 'linear-gradient(135deg, #6cb2ee, #3d7fd4)', todo.filter((t) => t.dueDate !== null && sameDay(startOfDay(t.dueDate!), today))),
-    mk('scheduled', 'Planifi\u00e9es', 'linear-gradient(135deg, #e08a8a, #c26767)', todo.filter((t) => t.dueDate !== null)),
-    mk('all', 'Toutes', 'linear-gradient(135deg, #55555a, #3a3a3e)', todo),
-    mk('urgent', 'Urgentes', 'linear-gradient(135deg, #e58aa2, #d16884)', todo.filter((t) => t.priority === 'haute')),
-    mk('done', 'Termin\u00e9es', 'linear-gradient(135deg, #9a9ea6, #7c8088)', tasks.filter((t) => t.status === 'termine')),
-    mk('undated', 'Sans \u00e9ch\u00e9ance', 'linear-gradient(135deg, #e2b269, #c98f3e)', todo.filter((t) => t.dueDate === null))
-  ];
+  return TILE_DEFS.filter((d) => !hidden.value.includes(d.key)).map((d) => ({
+    key: d.key,
+    label: d.label,
+    bg: d.bg,
+    count: d.list(todo, tasks).length
+  }));
 });
 
 // ---------- Sections par source ----------
@@ -396,6 +451,93 @@ h2 {
   font-size: 14px;
   line-height: 18px;
   font-weight: 600;
+}
+
+/* Masquage/ajout de listes */
+
+.tile-wrap {
+  position: relative;
+}
+
+.tile-wrap .tile {
+  width: 100%;
+}
+
+.tile-hide {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.tile-wrap:hover .tile-hide,
+.tile-hide:focus-visible {
+  display: flex;
+  opacity: 1;
+}
+
+.tile-hide:hover {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.tile-add {
+  height: 92px;
+  border: 1.5px dashed var(--line, rgba(255, 255, 255, 0.25));
+  background: transparent;
+  color: var(--fg2, #9ca3af);
+  box-shadow: none;
+}
+
+.tile-add:hover {
+  border-color: var(--accent, #3b82f6);
+  color: var(--accent, #3b82f6);
+  box-shadow: none;
+}
+
+.add-wrap .add-menu {
+  position: absolute;
+  top: calc(92px + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--panel, #1f2126);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.add-menu button {
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg, inherit);
+  text-align: left;
+}
+
+.add-menu button:hover {
+  background: var(--line, rgba(255, 255, 255, 0.08));
+}
+
+.add-menu .add-empty {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--fg2, #9ca3af);
 }
 
 /* ---------- Sections ---------- */
