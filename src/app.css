@@ -1,0 +1,261 @@
+/* RustyCalendar : jetons de couleur (clair et sombre) et styles de base */
+
+:root {
+  --bg: #ffffff;
+  --side: #f5f5f7;
+  --fg: #1d1d1f;
+  --fg2: #6e6e73;
+  --sep: #e5e5ea;
+  --line: #ededf0;
+  --field: #ededf0;
+  --icon: #48484c;
+  --btn: #ffffff;
+  --btn-line: #d2d2d7;
+  --seg: #e9e9eb;
+  --seg-on: #ffffff;
+  --seg2: #e3e3e8;
+  --sheet: #f2f2f7;
+  --card: #ffffff;
+  --pop: #ffffff;
+  --fill: #f5f5f7;
+  --weekend: #fafafa;
+  --sel: #eef4ff;
+  --minisel: #dcdce1;
+  --disabled: #c7c7cc;
+  --out: #737378;
+  --toast: rgba(29, 29, 31, 0.92);
+  --backdrop: rgba(0, 0, 0, 0.28);
+  --hover: rgba(0, 0, 0, 0.045);
+  --accent: #0a6cff;
+  --today: #e0281e;
+
+  --c-pro: #0a6cff;
+  --c-pro-tint: #e6f0ff;
+  --c-pro-text: #0050b3;
+  --c-perso: #2e9e4a;
+  --c-perso-tint: #e5f7e9;
+  --c-perso-text: #1e7a35;
+  --c-sante: #d97300;
+  --c-sante-tint: #fff1de;
+  --c-sante-text: #8f4f00;
+  --c-autre: #8e8e93;
+  --c-autre-tint: #efeff1;
+  --c-autre-text: #48484c;
+
+  --widget-bg: rgba(255, 255, 255, 0.9);
+  --widget-fg2: #5e5e63;
+  --widget-red: #d70015;
+  --widget-ring: rgba(0, 0, 0, 0.08);
+
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #1c1c1e;
+  --side: #242426;
+  --fg: #f5f5f7;
+  --fg2: #98989f;
+  --sep: #38383a;
+  --line: #2c2c2e;
+  --field: #3a3a3c;
+  --icon: #d1d1d6;
+  --btn: #2c2c2e;
+  --btn-line: #48484a;
+  --seg: #2c2c2e;
+  --seg-on: #636366;
+  --seg2: #1c1c1e;
+  --sheet: #242426;
+  --card: #2c2c2e;
+  --pop: #2c2c2e;
+  --fill: #3a3a3c;
+  --weekend: #202022;
+  --sel: #1a2a40;
+  --minisel: #3a3a3c;
+  --disabled: #48484a;
+  --out: #8e8e93;
+  --toast: rgba(58, 58, 60, 0.96);
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --hover: rgba(255, 255, 255, 0.06);
+
+  --c-pro: #409cff;
+  --c-pro-tint: #1a2b45;
+  --c-pro-text: #8cc2ff;
+  --c-perso: #32d74b;
+  --c-perso-tint: #193a22;
+  --c-perso-text: #7ee08f;
+  --c-sante: #ff9f0a;
+  --c-sante-tint: #3e2b0f;
+  --c-sante-text: #ffc266;
+  --c-autre: #98989d;
+  --c-autre-tint: #2c2c2e;
+  --c-autre-text: #d1d1d6;
+
+  --widget-bg: rgba(30, 30, 32, 0.92);
+  --widget-fg2: #a1a1a6;
+  --widget-red: #ff6961;
+  --widget-ring: rgba(255, 255, 255, 0.1);
+  color-scheme: dark;
+}
+
+/* Couleur d'une entrée selon son type : --tc (point), --tt (fond de bloc), --tx (texte sur fond) */
+.t-pro { --tc: var(--c-pro); --tt: var(--c-pro-tint); --tx: var(--c-pro-text); }
+.t-perso { --tc: var(--c-perso); --tt: var(--c-perso-tint); --tx: var(--c-perso-text); }
+.t-sante { --tc: var(--c-sante); --tt: var(--c-sante-tint); --tx: var(--c-sante-text); }
+.t-autre { --tc: var(--c-autre); --tt: var(--c-autre-tint); --tx: var(--c-autre-text); }
+
+/* Entrée CalDAV : couleur de son calendrier, posée par calendars.ts (.c-<code> { --cal: #RRGGBB }) */
+.t-cal { --tc: var(--cal); --tt: color-mix(in srgb, var(--cal) 14%, var(--bg)); --tx: color-mix(in srgb, var(--cal) 68%, var(--fg)); }
+:root[data-theme='dark'] .t-cal { --tt: color-mix(in srgb, var(--cal) 28%, var(--bg)); --tx: color-mix(in srgb, var(--cal) 55%, var(--fg)); }
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.35;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  height: 100%;
+}
+
+/* Fenêtres widget : fond transparent, seule la carte arrondie est dessinée */
+html.widget-mode,
+html.widget-mode body {
+  background: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 5px;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--icon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+}
+
+.btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--btn);
+  border: 1px solid var(--btn-line);
+}
+
+.btn-primary {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.segmented {
+  display: flex;
+  background: var(--seg);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.segmented button {
+  height: 24px;
+  padding: 0 12px;
+  min-width: 64px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--seg-on);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+}
+
+.truncate {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--sep);
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
