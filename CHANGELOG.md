@@ -3,6 +3,15 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
+## [0.2.3] - 2026-12-23
+
+### ✨ Nouveautés
+- **Personnalisation des sections Rappels** : chaque liste de la mosaïque (Aujourd'hui, Planifiées, Toutes, Urgentes, Terminées, Sans échéance) peut être masquée via une croix au survol, et retrouvée via le bouton « Ajouter une liste ».
+- Le choix des listes affichées est mémorisé sur l'appareil.
+
+### 🔧 Améliorations
+- Suppression de la légende « Types » de la barre latérale.
+
 ## [0.2.2] - 2026-12-23
 
 ### ✨ Nouveautés
