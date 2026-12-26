@@ -2,7 +2,7 @@
   <div
     class="widget"
     :class="{ live: !preview }"
-    :style="preview ? { width: size[0] + 'px', height: size[1] + 'px' } : undefined"
+    :style="rootStyle"
     @pointerdown="onPointerDown"
     @contextmenu.prevent="openMenu"
   >
@@ -71,50 +71,54 @@
           <span class="weekday">{{ monthName }}</span>
           <span class="sub">{{ now.getFullYear() }}</span>
         </span>
-        <!-- Bouton : afficher / masquer les événements à venir sous le calendrier -->
-        <button
-          type="button"
-          class="up-toggle"
-          :aria-pressed="opts.showUpcoming"
-          :aria-label="opts.showUpcoming ? 'Masquer les événements à venir' : 'Afficher les événements à venir'"
-          :title="opts.showUpcoming ? 'Masquer les événements à venir' : 'Afficher les événements à venir'"
-          @click.stop="setMonthOpt(props.widgetId, 'showUpcoming', !opts.showUpcoming)"
-        >
-          <svg v-if="opts.showUpcoming" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <svg v-else width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2.5 7.5L6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
       </div>
       <div class="mgrid letters" aria-hidden="true">
         <span v-for="(l, i) in WEEKDAYS_LETTER" :key="i">{{ l }}</span>
       </div>
-      <!-- Calendrier étiré quand la liste des événements à venir est masquée -->
-      <div class="mgrid days" :class="{ grow: !opts.showUpcoming }" :style="{ gridAutoRows: opts.showUpcoming ? rowHeight + 'px' : '1fr' }">
+      <!-- Calendrier qui s'étire pour remplir l'espace disponible -->
+      <div class="mgrid days">
         <component
-          :is="d.inMonth ? 'button' : 'span'"
+          :is="d.inMonth || sliding ? 'div' : 'span'"
           v-for="d in monthDays"
           :key="d.key"
-          :type="d.inMonth ? 'button' : undefined"
           class="mday"
-          :aria-label="d.inMonth ? d.aria : undefined"
-          :data-day="d.inMonth ? d.key : undefined"
-          @click="d.inMonth && clickDay(d, $event)"
-          @dblclick="d.inMonth && doubleDay(d.date)"
+          :class="{ detailed, out: !d.inMonth }"
         >
-          <span class="mnum" :class="{ today: d.today, weekend: d.weekend }">{{ d.inMonth ? d.date.getDate() : '' }}</span>
-          <span class="mdot" :class="{ on: d.busy && !d.today }" />
+          <!-- Fond cliquable : bulle des événements du jour / nouvelle entrée au double-clic -->
+          <button
+            v-if="d.inMonth || sliding"
+            type="button"
+            class="mday-bg"
+            :aria-label="d.aria"
+            :data-day="d.key"
+            @click="clickDay(d, $event)"
+            @dblclick="doubleDay(d.date)"
+          />
+          <div v-if="d.inMonth || sliding" class="mday-body">
+            <span class="mnum" :class="{ today: d.today, weekend: d.weekend }">{{ d.date.getDate() }}</span>
+            <!-- Widget grand : les événements du jour s'affichent en lignes, comme dans l'app -->
+            <template v-if="detailed">
+              <span
+                v-for="en in d.entries.slice(0, cellRows)"
+                :key="en.id"
+                class="mline"
+                :class="['t-' + en.color, { done: en.done, allday: en.allDay }]"
+                :data-entry="en.id"
+                @click.stop="openEntry(en.id)"
+              >
+                <span :class="en.kind === 'task' ? 'ring' : 'dot'" />
+                <span v-if="en.kind === 'task'" class="marks">{{ en.marks }}</span>
+                <span class="mline-title truncate">{{ en.title }}</span>
+                <span v-if="en.time && showCellTime" class="mline-time">{{ en.time }}</span>
+              </span>
+              <span v-if="d.entries.length > cellRows" class="mmore">+{{ d.entries.length - cellRows }}</span>
+            </template>
+            <!-- Widget petit : uniquement des pastilles de couleur -->
+            <span v-else class="mdots">
+              <span v-for="en in d.entries.slice(0, 5)" :key="en.id" class="mdot" :class="'t-' + en.color" />
+            </span>
+          </div>
         </component>
-      </div>
-      <div v-if="opts.showUpcoming" class="upcoming" :class="{ top: opts.upcomingTop }">
-        <button v-for="u in upcoming" :key="u.id" type="button" class="up" :class="'t-' + u.color" :data-entry="u.id" @click="openEntry(u.id)">
-          <span class="dot" />
-          <span class="up-title truncate">{{ u.title }}</span>
-          <span class="sub">{{ u.when }}</span>
-        </button>
-        <p v-if="upcoming.length === 0" class="sub">Rien à venir</p>
       </div>
     </div>
 
@@ -122,19 +126,23 @@
     <div v-else-if="layout === 'events'" class="pad col">
       <div class="tasks-head">
         <span class="tasks-title">Événements <span class="sub">à venir</span></span>
-        <!-- Menu déroulant : filtrer les événements par liste CalDAV, mémorisé pour ce widget -->
-        <select
-          class="ev-cat"
-          :value="opts.eventCategory ?? 'all'"
-          aria-label="Liste d'événements à afficher"
-          @change="setEventCategory(props.widgetId, ($event.target as HTMLSelectElement).value === 'all' ? null : ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="all">Tous</option>
-          <option v-for="c in eventCategories" :key="c.value" :value="c.value">{{ c.label }}</option>
-        </select>
-        <span class="sub">{{ eventsUpcoming.length }}</span>
+        <!-- Menu déroulant centré -->
+        <span class="head-mid">
+          <!-- Menu déroulant : filtrer les événements par liste CalDAV, partagé avec le widget Mois -->
+          <select
+            class="ev-cat"
+            :value="eventCat.value ?? 'all'"
+            aria-label="Liste d'événements à afficher"
+            @change="setEventCategory(($event.target as HTMLSelectElement).value === 'all' ? null : ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="all">Tous</option>
+            <option v-for="c in eventCategories" :key="c.value" :value="c.value">{{ c.label }}</option>
+          </select>
+        </span>
+        <span class="sub head-right">{{ eventsUpcoming.length }}</span>
       </div>
-      <div class="evlist">
+      <!-- Liste scrollable : tous les événements à venir sont affichés, la molette parcourt la liste. -->
+      <div class="evlist" :class="{ scrollable: eventsUpcoming.length > 1 }">
         <button v-for="u in eventsUpcoming" :key="u.id" type="button" class="up" :class="'t-' + u.color" :data-entry="u.id" @click="openEntry(u.id)">
           <span class="dot" />
           <span class="up-title truncate">{{ u.title }}</span>
@@ -148,36 +156,41 @@
     <div v-else class="pad col tasks">
       <div class="tasks-head">
         <span class="tasks-title">{{ tasksTitle }} <span class="sub">à venir</span></span>
-        <!-- Menu déroulant : filtrer les tâches par liste CalDAV, mémorisé pour ce widget -->
-        <select
-          class="ev-cat"
-          :value="opts.taskCategory ?? 'all'"
-          aria-label="Liste de tâches à afficher"
-          @change="setTaskCategory(props.widgetId, ($event.target as HTMLSelectElement).value === 'all' ? null : ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="all">Tous</option>
-          <option v-for="c in taskCategories" :key="c.value" :value="c.value">{{ c.label }}</option>
-        </select>
-        <span class="sub">{{ tasksRemaining }} à faire</span>
+        <!-- Menu déroulant centré -->
+        <span class="head-mid">
+          <!-- Menu déroulant : filtrer les tâches par liste CalDAV, mémorisé pour ce widget -->
+          <select
+            class="ev-cat"
+            :value="opts.taskCategory ?? 'all'"
+            aria-label="Liste de tâches à afficher"
+            @change="setTaskCategory(props.widgetId, ($event.target as HTMLSelectElement).value === 'all' ? null : ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="all">Tous</option>
+            <option v-for="c in taskCategories" :key="c.value" :value="c.value">{{ c.label }}</option>
+          </select>
+        </span>
+        <span class="sub head-right">{{ tasksRemaining }} à faire</span>
       </div>
-      <div v-for="t in shownTasks" :key="t.id" class="task" :class="'t-' + t.color" :data-entry="t.id">
-        <button
-          type="button"
-          class="check"
-          :class="{ done: t.done }"
-          :aria-pressed="t.done"
-          :aria-label="(t.done ? 'Marquer comme non terminée : ' : 'Marquer comme terminée : ') + t.title"
-          @click="toggle(t.id)"
-        >
-          <svg v-if="t.done" width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.2l2 2L8 3" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        </button>
-        <button type="button" class="task-title truncate" :class="{ done: t.done }" :aria-label="`Afficher la tâche ${t.title}`" @click="openEntry(t.id)">
-          <span class="marks">{{ t.marks }}</span> {{ t.title }}
-        </button>
-        <span class="task-when">{{ t.when }}</span>
+      <!-- Liste scrollable : toutes les tâches à venir sont affichées, la molette parcourt la liste. -->
+      <div class="tasklist" :class="{ scrollable: shownTasks.length > 1 }">
+        <div v-for="t in shownTasks" :key="t.id" class="task" :class="'t-' + t.color" :data-entry="t.id">
+          <button
+            type="button"
+            class="check"
+            :class="{ done: t.done }"
+            :aria-pressed="t.done"
+            :aria-label="(t.done ? 'Marquer comme non terminée : ' : 'Marquer comme terminée : ') + t.title"
+            @click="toggle(t.id)"
+          >
+            <svg v-if="t.done" width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.2l2 2L8 3" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+          <button type="button" class="task-title truncate" :class="{ done: t.done }" :aria-label="`Afficher la tâche ${t.title}`" @click="openEntry(t.id)">
+            <span class="marks">{{ t.marks }}</span> {{ t.title }}
+          </button>
+          <span class="task-when">{{ t.when }}</span>
+        </div>
       </div>
       <p v-if="shownTasks.length === 0" class="sub">Aucune tâche à venir</p>
-      <div v-if="hiddenTasks > 0" class="sub small push">+{{ hiddenTasks }} {{ hiddenTasks > 1 ? 'autres tâches' : 'autre tâche' }}</div>
     </div>
 
     <!-- Bulle : événements du jour sélectionné dans le calendrier du widget Mois -->
@@ -218,13 +231,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { Menu } from '@tauri-apps/api/menu';
-import type { ColorKey } from '../types';
+import type { ColorKey, Event } from '../types';
 import { addDays, cap, DAYS, dayKey, fmtTime, isToday, monthGrid, MONTHS, MONTHS_SHORT, sameDay, WEEKDAYS_LETTER, WEEKDAYS_SHORT } from '../dates';
 import { allEvents, allTasks, eventsOn, findEvent, findTask, priorityMarks, tasksOn, toggleTask, upcomingTasks } from '../store';
 import { colorOfEvent, colorOfTask, timeRange } from '../labels';
 import { categoryLabel, categoryOptions, matchesCategory } from '../categories';
 import { call, isTauri } from '../platform';
-import { familyOf, getMonthOpts, removeWidget, setEventCategory, setMonthOpt, setTaskCategory, settleWidget, WIDGET_PRESETS, WIDGET_SIZES, type WidgetKind } from '../widgets';
+import { eventCat, familyOf, getMonthOpts, removeWidget, setEventCategory, setFontScale, setMonthOpt, setTaskCategory, settleWidget, WIDGET_PRESETS, WIDGET_SIZES, type WidgetKind } from '../widgets';
 
 const props = withDefaults(
   defineProps<{ kind: WidgetKind; widgetId?: string | null; preview?: boolean }>(),
@@ -315,10 +328,9 @@ const tasksTitle = computed(() => {
   return `Tâches · ${categoryLabel(taskCategories.value, sel)}`;
 });
 const tasksRemaining = computed(() => tasksUpcoming.value.filter((t) => t.status !== 'termine').length);
-// 3 tâches à 170 px de haut, une de plus par tranche de 32 px.
-const tasksCountFit = computed(() => fit(vh.value - 28 - 25 - 22 + 8, 32));
+// Toutes les tâches à venir sont rendues : le conteneur .tasklist scrolle pour afficher le surplus.
 const shownTasks = computed(() =>
-  tasksUpcoming.value.slice(0, tasksCountFit.value).map((t) => ({
+  tasksUpcoming.value.map((t) => ({
     id: t.id,
     title: t.title,
     color: colorOfTask(t),
@@ -327,7 +339,6 @@ const shownTasks = computed(() =>
     when: taskWhen(t.dueDate)
   }))
 );
-const hiddenTasks = computed(() => Math.max(0, tasksUpcoming.value.length - tasksCountFit.value));
 
 /** Échéance d'une tâche, sans l'heure : « auj. », « demain », « ven. », « 25 déc. » ou « Sans échéance ». */
 function taskWhen(d: Date | null): string {
@@ -335,76 +346,150 @@ function taskWhen(d: Date | null): string {
   if (sameDay(d, now.value)) return 'auj.';
   if (sameDay(d, addDays(now.value, 1))) return 'demain';
   if (d < addDays(now.value, 7)) return WEEKDAYS_SHORT[d.getDay()];
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  const base = `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  // Hors de l'année en cours, l'année est ajoutée (ex. « 25 déc. 2027 »).
+  return d.getFullYear() !== now.value.getFullYear() ? `${base} ${d.getFullYear()}` : base;
 }
 
 // ---------- Mois ----------
-// Options du widget Mois (afficher les événements à venir, les placer au-dessus).
+// Options du widget (liste des tâches, mode glissant, taille du texte).
 const opts = computed(() => getMonthOpts(props.widgetId));
-const busyDays = computed(() => {
-  const keys = new Set<string>();
+// Échelle de la taille du texte, appliquée via la variable CSS --fs (voir les calc() du style).
+const fontScale = computed(() => opts.value.fontScale);
+const rootStyle = computed<Record<string, string>>(() => ({
+  '--fs': String(fontScale.value),
+  ...(props.preview ? { width: `${size.value[0]}px`, height: `${size.value[1]}px` } : {})
+}));
+interface DayEntry {
+  id: string;
+  title: string;
+  color: ColorKey;
+  kind: 'event' | 'task';
+  allDay: boolean;
+  time: string;
+  marks: string;
+  done: boolean;
+  /** Référence CalDAV (absente : entrée locale), pour le filtre de liste partagé. */
+  remote?: Event['remote'];
+}
+
+// Entrées d'un jour (événements, journées entières multi-jours comprises, et tâches à échéance),
+// indexées par jour : alimentent les pastilles et les lignes du widget Mois.
+const dayEntries = computed(() => {
+  const map = new Map<string, DayEntry[]>();
+  const push = (key: string, entry: DayEntry) => {
+    // Liste choisie dans le widget Événements partagée avec le widget Mois (« Tous » = tout).
+    if (!matchesCategory(entry, eventCat.value)) return;
+    const list = map.get(key);
+    if (list) list.push(entry);
+    else map.set(key, [entry]);
+  };
   for (const e of allEvents()) {
-    if (!e.allDay) keys.add(dayKey(e.startDate));
-    else for (let d = e.startDate; d < e.endDate; d = addDays(d, 1)) keys.add(dayKey(d));
+    const base = {
+      id: e.id,
+      title: e.title,
+      color: colorOfEvent(e),
+      kind: 'event' as const,
+      time: e.allDay ? '' : fmtTime(e.startDate),
+      marks: '',
+      done: false,
+      remote: e.remote
+    };
+    if (e.allDay) {
+      for (let d = e.startDate; d < e.endDate; d = addDays(d, 1)) push(dayKey(d), { ...base, allDay: true });
+    } else {
+      push(dayKey(e.startDate), { ...base, allDay: false });
+    }
   }
-  allTasks().forEach((t) => t.dueDate && keys.add(dayKey(t.dueDate)));
-  return keys;
+  for (const t of allTasks()) {
+    if (!t.dueDate) continue;
+    push(dayKey(t.dueDate), {
+      id: t.id,
+      title: t.title,
+      color: colorOfTask(t),
+      kind: 'task',
+      allDay: false,
+      time: '',
+      marks: priorityMarks(t.priority),
+      done: t.status === 'termine',
+      remote: t.remote
+    });
+  }
+  return map;
 });
-const monthDays = computed(() => {
-  const all = monthGrid(now.value);
-  // Masque la dernière semaine si elle n'appartient qu'au mois suivant.
-  const days = all[35].getMonth() !== now.value.getMonth() ? all.slice(0, 35) : all;
-  return days.map((date) => ({
+function dayInfo(date: Date) {
+  return {
     date,
     key: dayKey(date),
     inMonth: date.getMonth() === now.value.getMonth(),
     today: isToday(date),
     weekend: date.getDay() === 0 || date.getDay() === 6,
-    busy: date.getMonth() === now.value.getMonth() && busyDays.value.has(dayKey(date)),
+    entries: dayEntries.value.get(dayKey(date)) ?? [],
     aria: `${cap(DAYS[date.getDay()])} ${date.getDate()} ${MONTHS[date.getMonth()]}, afficher les événements du jour`
-  }));
+  };
+}
+// Option « glissant » : 5 semaines toujours centrées sur la semaine en cours.
+const sliding = computed(() => opts.value.slideToWeek);
+const monthDays = computed(() => {
+  if (sliding.value) {
+    // 5 semaines glissantes : la semaine en cours (lundi → dimanche) au centre,
+    // les deux semaines avant et après — peut déborder sur les mois voisins.
+    const monday = addDays(now.value, -((now.value.getDay() + 6) % 7));
+    return Array.from({ length: 35 }, (_, i) => dayInfo(addDays(monday, -14 + i)));
+  }
+  const all = monthGrid(now.value);
+  // Masque la dernière semaine si elle n'appartient qu'au mois suivant.
+  const days = all[35].getMonth() !== now.value.getMonth() ? all.slice(0, 35) : all;
+  return days.map(dayInfo);
 });
 // Hauteur des lignes proportionnelle à la largeur ; les prochains événements remplissent le reste.
 const rowHeight = computed(() => {
   const base = monthDays.value.length > 35 ? 33 : 40;
   return Math.round(base * Math.min(1.4, Math.max(0.85, vw.value / 360)));
 });
-const upcomingCount = computed(() => {
-  if (!opts.value.showUpcoming) return 0;
-  const used = 30 + 15 + 20 + 6 + (monthDays.value.length / 7) * rowHeight.value + 10;
-  return fit(vh.value - used + 7, 24, 0, 8);
-});
+// Widget Mois grand (>= 420 px de large) : les lignes d'événements remplacent les pastilles.
+const detailed = computed(() => vw.value >= 420);
+// Nombre de lignes d'événements qui tiennent sous le numéro dans une case.
+const cellRows = computed(() => Math.max(1, Math.floor((rowHeight.value - (detailed.value ? 18 : 24) - 4) / 14)));
+// L'heure n'apparaît que sur les cases très larges (comme dans l'app).
+const showCellTime = computed(() => vw.value / 7 >= 90);
 
-function whenLabel(d: Date, allDay = false): string {
-  const time = allDay ? '' : ` ${fmtTime(d)}`;
-  if (sameDay(d, now.value) || (allDay && d < now.value)) return `auj.${time}`;
-  if (sameDay(d, addDays(now.value, 1))) return `demain${time}`;
-  if (d < addDays(now.value, 7)) return `${DAYS[d.getDay()].slice(0, 3)}.${time}`;
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+/** Durée en jours d'un événement d'une journée entière (endDate = minuit du lendemain, exclusif). */
+function allDayLength(e: Event): number {
+  return Math.max(1, Math.round((e.endDate.getTime() - e.startDate.getTime()) / 86_400_000));
+}
+
+function whenLabel(e: Event): string {
+  const d = e.startDate;
+  const time = e.allDay ? '' : ` ${fmtTime(d)}`;
+  // Événement sur plusieurs jours : la durée est indiquée (ex. « 11 nov. · 3 j »).
+  const dur = e.allDay ? allDayLength(e) : 1;
+  const suffix = dur > 1 ? ` · ${dur} j` : '';
+  if (sameDay(d, now.value) || (e.allDay && d < now.value)) return `auj.${time}${suffix}`;
+  if (sameDay(d, addDays(now.value, 1))) return `demain${time}${suffix}`;
+  if (d < addDays(now.value, 7)) return `${DAYS[d.getDay()].slice(0, 3)}.${time}${suffix}`;
+  const base = `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  // Hors de l'année en cours, l'année est ajoutée (ex. « 25 déc. 2027 »).
+  const dated = d.getFullYear() !== now.value.getFullYear() ? `${base} ${d.getFullYear()}` : base;
+  return `${dated}${suffix}`;
 }
 // Événements à venir triés par début (bruts) : alimentent le widget Mois et le widget Événements.
 const upcomingSorted = computed(() =>
   allEvents().filter((e) => e.endDate > now.value).sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
 );
-const sortedUpcoming = computed(() =>
-  upcomingSorted.value.map((e) => ({ id: e.id, title: e.title, color: colorOfEvent(e) as ColorKey, when: whenLabel(e.startDate, e.allDay) }))
-);
-const upcoming = computed(() => sortedUpcoming.value.slice(0, upcomingCount.value));
 // Catégories proposées par le menu déroulant du widget Événements : dérivées du contenu réel du
 // widget (les listes CalDAV de l'utilisateur et « Cet appareil »), jamais codées en dur.
 const eventCategories = computed(() => categoryOptions(upcomingSorted.value));
-// Le widget Événements remplit toute la hauteur disponible.
-const eventsCountFit = computed(() => fit(vh.value - 30 + 7, 24, 0, 20));
 // Widget Événements : filtré par la liste choisie dans son menu déroulant (par widget).
+// La liste complète est rendue : le conteneur .evlist scrolle pour afficher le surplus.
 const eventsUpcoming = computed(() =>
   upcomingSorted.value
-    .filter((e) => matchesCategory(e, opts.value.eventCategory))
-    .slice(0, eventsCountFit.value)
-    .map((e) => ({ id: e.id, title: e.title, color: colorOfEvent(e) as ColorKey, when: whenLabel(e.startDate, e.allDay) }))
+    .filter((e) => matchesCategory(e, eventCat.value))
+    .map((e) => ({ id: e.id, title: e.title, color: colorOfEvent(e) as ColorKey, when: whenLabel(e) }))
 );
 // Message du widget Événements quand la liste est vide (adapté à la liste choisie).
 const eventsEmpty = computed(() => {
-  const sel = opts.value.eventCategory;
+  const sel = eventCat.value;
   return sel && sel !== 'all' ? `Aucun événement « ${categoryLabel(eventCategories.value, sel)} » à venir` : 'Rien à venir';
 });
 
@@ -495,7 +580,7 @@ async function startResize(dir: ResizeDirection) {
 // Glisser le widget pour le déplacer ; un simple clic sur le fond ouvre l'app en vue Jour.
 let press: { x: number; y: number; dragging: boolean } | null = null;
 function onPointerDown(e: PointerEvent) {
-  if (!live.value || e.button !== 0 || (e.target as HTMLElement).closest('button, select, .grip')) return;
+  if (!live.value || e.button !== 0 || (e.target as HTMLElement).closest('button, select, .grip, .evlist, .tasklist')) return;
   press = { x: e.clientX, y: e.clientY, dragging: false };
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp, { once: true });
@@ -557,33 +642,73 @@ async function openMenu(e: MouseEvent) {
   // Widget Mois : clic droit sur un jour = création ce jour-là.
   const day = target.closest<HTMLElement>('[data-day]')?.dataset.day ?? dayKey(now.value);
 
-  const presets = WIDGET_PRESETS[familyOf(kind.value)];
-  // Options du widget Mois (afficher / placer au-dessus les événements à venir).
-  const monthOptsItems: MenuEntry[] =
-    familyOf(kind.value) === 'month'
-      ? [
-          { text: 'Afficher les événements à venir', checked: opts.value.showUpcoming, action: () => setMonthOpt(id, 'showUpcoming', !opts.value.showUpcoming) },
-          { text: 'Placer les événements à venir au-dessus', enabled: opts.value.showUpcoming, checked: opts.value.upcomingTop, action: () => setMonthOpt(id, 'upcomingTop', !opts.value.upcomingTop) },
-          { item: 'Separator' }
-        ]
-      : [];
+  // Sous-menu « Liste à afficher » : sources réellement présentes dans les entrées du widget.
+  const listItems: MenuEntry[] = (() => {
+    if (kind.value === 'month' || kind.value === 'events') {
+      // Filtre partagé entre le widget Événements et le widget Mois.
+      const current = eventCat.value;
+      return [
+        { text: 'Tous', checked: !current, action: () => setEventCategory(null) },
+        ...eventCategories.value.map((c) => ({
+          text: c.label,
+          checked: current === c.value,
+          action: () => setEventCategory(c.value)
+        }))
+      ];
+    }
+    if (kind.value === 'tasks') {
+      const current = opts.value.taskCategory;
+      return [
+        { text: 'Tous', checked: !current, action: () => setTaskCategory(id, null) },
+        ...taskCategories.value.map((c) => ({
+          text: c.label,
+          checked: current === c.value,
+          action: () => setTaskCategory(id, c.value)
+        }))
+      ];
+    }
+    return [];
+  })();
+
+  // Menu « Options » : toutes les options modifiables de ce widget.
+  const optionsItems: MenuEntry[] = [
+    ...(listItems.length ? [{ text: 'Liste à afficher', items: listItems }] : []),
+    ...(kind.value === 'month'
+      ? [{ text: 'Centrer le calendrier sur la semaine en cours', checked: opts.value.slideToWeek, action: () => setMonthOpt(id, 'slideToWeek', !opts.value.slideToWeek) }]
+      : []),
+    {
+      text: 'Taille du texte',
+      items: [
+        { text: 'Très petite', value: 0.8 },
+        { text: 'Petite', value: 0.9 },
+        { text: 'Normale', value: 1 },
+        { text: 'Grande', value: 1.1 },
+        { text: 'Très grande', value: 1.25 },
+        { text: 'Énorme', value: 1.4 }
+      ].map((o) => ({
+        text: o.text,
+        checked: Math.abs(fontScale.value - o.value) < 0.01,
+        action: () => setFontScale(id, o.value)
+      }))
+    },
+    {
+      text: 'Taille',
+      items: WIDGET_PRESETS[familyOf(kind.value)].map((p) => ({
+        text: p.label,
+        checked: Math.abs(vw.value - p.size[0]) <= 2 && Math.abs(vh.value - p.size[1]) <= 2,
+        action: () => void applyPreset(p.size[0], p.size[1])
+      }))
+    }
+  ];
 
   const items: MenuEntry[] = [
     ...(entryId ? entryItems(entryId) : []),
     { text: 'Nouvel événement…', action: () => openApp({ date: day, action: 'new-event' }) },
     { text: 'Nouvelle tâche…', action: () => openApp({ date: day, action: 'new-task' }) },
-    ...monthOptsItems,
+    { item: 'Separator' },
+    { text: 'Options', items: optionsItems },
     { item: 'Separator' },
     { text: 'Ouvrir RustyCalendar', action: () => openApp({}) },
-    {
-      text: 'Taille',
-      items: presets.map((p) => ({
-        text: p.label,
-        checked: Math.abs(vw.value - p.size[0]) <= 2 && Math.abs(vh.value - p.size[1]) <= 2,
-        action: () => void applyPreset(p.size[0], p.size[1])
-      }))
-    },
-    { item: 'Separator' },
     { text: 'Retirer le widget', action: () => void removeWidget(id) }
   ];
   const menu = await Menu.new({ items });
@@ -638,6 +763,8 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 0 0.5px var(--widget-ring), 0 10px 30px rgba(0, 0, 0, 0.18);
   user-select: none;
   --fg2: var(--widget-fg2);
+  /* Échelle de la taille du texte (réglable dans le menu Options), par défaut normale. */
+  --fs: 1;
 }
 
 /* Dans sa fenêtre, le widget occupe toute la surface ; l'ombre portée serait coupée. */
@@ -664,28 +791,28 @@ onBeforeUnmount(() => {
 }
 
 .weekday {
-  font-size: 11px;
+  font-size: calc(11px * var(--fs));
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--widget-red);
 }
 
 .big {
-  font-size: 36px;
-  line-height: 38px;
+  font-size: calc(36px * var(--fs));
+  line-height: calc(38px * var(--fs));
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .sub {
-  font-size: 11.5px;
-  line-height: 15px;
+  font-size: calc(11.5px * var(--fs));
+  line-height: calc(15px * var(--fs));
   color: var(--fg2);
 }
 
 .small {
-  font-size: 11px;
-  line-height: 14px;
+  font-size: calc(11px * var(--fs));
+  line-height: calc(14px * var(--fs));
 }
 
 .push {
@@ -724,8 +851,8 @@ onBeforeUnmount(() => {
 }
 
 .next-title {
-  font-size: 13px;
-  line-height: 16px;
+  font-size: calc(13px * var(--fs));
+  line-height: calc(16px * var(--fs));
   font-weight: 600;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -775,8 +902,8 @@ onBeforeUnmount(() => {
 }
 
 .ev-title {
-  font-size: 13px;
-  line-height: 16px;
+  font-size: calc(13px * var(--fs));
+  line-height: calc(16px * var(--fs));
   font-weight: 600;
 }
 
@@ -788,9 +915,10 @@ onBeforeUnmount(() => {
   padding: 16px 16px 14px;
 }
 
+/* En-tête : le nom du mois est centré. */
 .month-head {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: baseline;
   padding: 0 4px;
 }
@@ -803,16 +931,24 @@ onBeforeUnmount(() => {
 .letters {
   margin-top: 8px;
   text-align: center;
-  font-size: 10px;
+  font-size: calc(10px * var(--fs));
   font-weight: 600;
   color: var(--fg2);
 }
 
+/* Grille du calendrier : s'étire pour remplir l'espace disponible. */
 .days {
   margin-top: 6px;
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: 1fr;
 }
 
 .mday {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -820,18 +956,56 @@ onBeforeUnmount(() => {
   gap: 1px;
 }
 
+/* Fond cliquable de la case (bulle / nouvelle entrée). */
+.mday-bg {
+  position: absolute;
+  inset: 0;
+  cursor: default;
+  border-radius: 10px;
+}
+
+.mday-bg:hover {
+  background: rgba(127, 127, 127, 0.08);
+}
+
+/* Contenu de la case : le numéro et les pastilles/lignes ; les clics traversent vers le fond. */
+.mday-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
 .mnum {
-  width: 26px;
-  height: 24px;
-  line-height: 24px;
+  width: calc(26px * var(--fs));
+  height: calc(24px * var(--fs));
+  line-height: calc(24px * var(--fs));
   text-align: center;
   border-radius: 12px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--fs));
   font-variant-numeric: tabular-nums;
 }
 
 .mnum.weekend {
   color: var(--fg2);
+}
+
+/* Mode glissant : les jours hors du mois en cours sont clairement estompés,
+   pour bien voir où le mois en cours commence et où le suivant commence. */
+.mday.out .mnum {
+  color: color-mix(in srgb, var(--fg2) 45%, transparent);
+  font-weight: 400;
+}
+
+.mday.out .mdot,
+.mday.out .mline .dot,
+.mday.out .mline .ring {
+  opacity: 0.45;
 }
 
 .mnum.today {
@@ -840,64 +1014,125 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.mdot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-}
-
-.mdot.on {
-  background: var(--fg2);
-}
-
-.upcoming {
-  margin-top: auto;
-  border-top: 1px solid var(--widget-ring);
-  padding: 10px 4px 0;
+/* Pastilles de couleur (widget petit) : une par entrée du jour, à la couleur de l'app. */
+.mdots {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
+  gap: 3px;
+  margin-top: 1px;
 }
 
-/* Événements à venir placés au-dessus du calendrier (option du widget Mois). */
-.upcoming.top {
-  order: -1;
-  margin-top: 0;
-  margin-bottom: 4px;
-  border-top: 0;
-  border-bottom: 1px solid var(--widget-ring);
-  padding: 0 4px 8px;
+.mdot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tc);
 }
 
-/* Titre du mois et bouton d'affichage des événements à venir. */
+/* Lignes d'événements (widget grand), calquées sur la vue Mois de l'app. */
+.mline {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: calc(14px * var(--fs));
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: calc(10.5px * var(--fs));
+  line-height: calc(14px * var(--fs));
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.mline:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+/* Journée entière : barre teintée, sans point. */
+.mline.allday {
+  background: var(--tt);
+  color: var(--tx);
+  font-weight: 500;
+}
+
+.mline.allday .dot {
+  display: none;
+}
+
+.mline .dot {
+  width: 5px;
+  height: 5px;
+}
+
+.ring {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid var(--tc);
+}
+
+.mline.done .ring {
+  background: var(--tc);
+}
+
+.mline.done .mline-title,
+.mline.done .marks {
+  color: var(--fg2);
+}
+
+.mline.done .mline-title {
+  text-decoration: line-through;
+}
+
+.mline-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mline-time {
+  flex: none;
+  color: var(--fg2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mode glissant : lignes d'événements hors-mois atténuées (texte, heures, « +N »). */
+.mday.out .mline-title,
+.mday.out .mline-time,
+.mday.out .mmore {
+  color: color-mix(in srgb, var(--fg2) 45%, transparent);
+}
+
+.mday.out .mline.allday {
+  background: color-mix(in srgb, var(--tt) 45%, transparent);
+  color: color-mix(in srgb, var(--tx) 55%, transparent);
+}
+
+.mmore {
+  font-size: calc(9.5px * var(--fs));
+  line-height: calc(12px * var(--fs));
+  font-weight: 500;
+  color: var(--fg2);
+  padding: 0 3px;
+}
+
+/* Case détaillée : numéro plus compact pour laisser la place aux lignes. */
+.mday.detailed .mnum {
+  width: auto;
+  height: calc(16px * var(--fs));
+  line-height: calc(16px * var(--fs));
+  font-size: calc(11px * var(--fs));
+  border-radius: 8px;
+  padding: 0 4px;
+}
+
+/* Titre du mois (centré dans l'en-tête). */
 .mh-title {
   display: flex;
   gap: 6px;
   align-items: baseline;
   min-width: 0;
-}
-
-.up-toggle {
-  flex: none;
-  width: 24px;
-  height: 22px;
-  border-radius: 7px;
-  border: 1px solid var(--widget-ring);
-  color: var(--fg2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.up-toggle:hover {
-  color: var(--fg);
-  background: rgba(127, 127, 127, 0.14);
-}
-
-/* Calendrier étiré quand la liste des événements à venir est masquée. */
-.days.grow {
-  flex: 1;
-  min-height: 0;
 }
 
 /* Bulle des événements du jour (clic sur un jour du widget Mois). */
@@ -927,7 +1162,7 @@ onBeforeUnmount(() => {
 }
 
 .bubble-title {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   font-weight: 700;
 }
 
@@ -959,7 +1194,7 @@ onBeforeUnmount(() => {
   margin-top: 2px;
   padding: 6px 8px;
   border-radius: 8px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 600;
   color: var(--widget-red);
   background: rgba(127, 127, 127, 0.1);
@@ -973,16 +1208,29 @@ onBeforeUnmount(() => {
 /* Échéance d'une tâche dans le widget Tâches. */
 .task-when {
   flex: none;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--fs));
   color: var(--fg2);
 }
 
-/* Liste du widget Événements à venir. */
+/* Liste du widget Événements à venir : remplit la hauteur restante et scrolle quand elle déborde. */
 .evlist {
   display: flex;
   flex-direction: column;
   gap: 7px;
   margin-top: 8px;
+  min-height: 0;
+}
+
+.evlist.scrollable {
+  flex: 1;
+  overflow-y: auto;
+  /* Défilement à la molette conservé, barre masquée pour rester sobre. */
+  scrollbar-width: none;
+}
+
+.evlist.scrollable::-webkit-scrollbar {
+  width: 0;
+  display: none;
 }
 
 .up {
@@ -995,34 +1243,62 @@ onBeforeUnmount(() => {
 .up-title {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
   font-weight: 600;
 }
 
-.tasks {
+/* Liste du widget Tâches : remplit la hauteur restante et scrolle quand elle déborde. */
+.tasklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.tasklist.scrollable {
+  flex: 1;
+  overflow-y: auto;
+  /* Défilement à la molette conservé, barre masquée pour rester sobre. */
+  scrollbar-width: none;
+}
+
+.tasklist.scrollable::-webkit-scrollbar {
+  width: 0;
+  display: none;
+}
+
+/* En-tête des widgets Événements/Tâches : titre à gauche, menu déroulant centré, compteur à droite. */
+.tasks-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
   gap: 8px;
 }
 
-.tasks-head {
+.head-mid {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
+  justify-self: center;
+  min-width: 0;
+}
+
+.head-right {
+  justify-self: end;
 }
 
 .tasks-title {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 700;
 }
 
 /* Menu déroulant du widget Événements : filtrer les catégories, style sobre cohérent avec les widgets. */
 .ev-cat {
   flex: none;
-  margin-left: auto;
   max-width: 112px;
-  height: 22px;
+  height: calc(22px * var(--fs));
   padding: 0 2px 0 4px;
-  font-size: 10.5px;
-  line-height: 20px;
+  font-size: calc(10.5px * var(--fs));
+  line-height: calc(20px * var(--fs));
   color: var(--fg2);
   background: transparent;
   border: 1px solid var(--widget-ring);
@@ -1043,7 +1319,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 9px;
   align-items: center;
-  min-height: 24px;
+  min-height: calc(24px * var(--fs));
 }
 
 .check {
@@ -1064,7 +1340,7 @@ onBeforeUnmount(() => {
 .task-title {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   text-align: left;
   border-radius: 4px;
 }

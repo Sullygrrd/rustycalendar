@@ -97,17 +97,21 @@ window.addEventListener('storage', (e) => {
 
 /** Options des widgets, mémorisées par widget dans le navigateur de la fenêtre concernée. */
 export interface MonthOpts {
-  /** Afficher la liste des événements à venir sous (ou au-dessus) le calendrier. */
-  showUpcoming: boolean;
-  /** Placer les événements à venir au-dessus du calendrier plutôt qu'en dessous. */
-  upcomingTop: boolean;
-  /** Liste CalDAV (ou « local ») affichée par le widget Événements à venir (null : toutes). */
-  eventCategory: string | null;
   /** Liste CalDAV (ou « local ») affichée par le widget Tâches (null : toutes). */
   taskCategory: string | null;
+  /**
+   * Widget Mois : false = grille du mois en cours ; true = 5 semaines glissantes
+   * toujours centrées sur la semaine en cours (peut déborder sur les mois voisins).
+   */
+  slideToWeek: boolean;
+  /**
+   * Échelle de la taille du texte (1 = normale). Multiplicateur appliqué aux polices
+   * du widget via la variable CSS `--fs` ; borné à [0.8 ; 1.4] par l'interface.
+   */
+  fontScale: number;
 }
 
-const MONTH_OPTS_DEFAULT: MonthOpts = { showUpcoming: true, upcomingTop: false, eventCategory: null, taskCategory: null };
+const MONTH_OPTS_DEFAULT: MonthOpts = { taskCategory: null, slideToWeek: false, fontScale: 1 };
 
 function readOpts(): Record<string, MonthOpts> {
   try {
@@ -135,17 +139,47 @@ export function setMonthOpt(id: string | null, key: keyof MonthOpts, value: bool
   localStorage.setItem(OPTS_KEY, JSON.stringify(monthOpts));
 }
 
-/** Widget Événements à venir : mémorise la liste choisie dans son menu déroulant. */
-export function setEventCategory(id: string | null, category: string | null): void {
-  if (!id) return;
-  monthOpts[id] = { ...getMonthOpts(id), eventCategory: category };
-  localStorage.setItem(OPTS_KEY, JSON.stringify(monthOpts));
+// ---------- Liste d'événements partagée entre les widgets ----------
+
+/**
+ * Liste CalDAV (ou « local ») affichée par les widgets Événements à venir ET Mois
+ * (null : toutes). Partagée entre les fenêtres via la clé dédiée + événement storage.
+ */
+const EVENT_CAT_KEY = 'rustycalendar_widget_event_cat';
+
+function readEventCat(): string | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EVENT_CAT_KEY) ?? 'null');
+    return typeof raw === 'string' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export const eventCat = reactive<{ value: string | null }>({ value: readEventCat() });
+
+window.addEventListener('storage', (e) => {
+  if (e.key === EVENT_CAT_KEY) eventCat.value = readEventCat();
+});
+
+/** Mémorise la liste choisie dans le menu déroulant du widget Événements (partagée avec le widget Mois). */
+export function setEventCategory(category: string | null): void {
+  eventCat.value = category;
+  localStorage.setItem(EVENT_CAT_KEY, JSON.stringify(category));
 }
 
 /** Widget Tâches : mémorise la liste choisie dans son menu déroulant. */
 export function setTaskCategory(id: string | null, category: string | null): void {
   if (!id) return;
   monthOpts[id] = { ...getMonthOpts(id), taskCategory: category };
+  localStorage.setItem(OPTS_KEY, JSON.stringify(monthOpts));
+}
+
+/** Échelle de la taille du texte d'un widget (bornée à [0.8 ; 1.4]). */
+export function setFontScale(id: string | null, scale: number): void {
+  if (!id) return;
+  const clamped = Math.min(1.4, Math.max(0.8, scale));
+  monthOpts[id] = { ...getMonthOpts(id), fontScale: clamped };
   localStorage.setItem(OPTS_KEY, JSON.stringify(monthOpts));
 }
 
