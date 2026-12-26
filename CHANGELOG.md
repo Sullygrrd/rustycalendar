@@ -3,7 +3,7 @@
 Toutes les modifications notables de RustyCalendar sont documentées dans ce fichier.
 Le texte de la release GitHub est généré automatiquement depuis la section de la version publiée.
 
-## [Non publié]
+## [0.2.6] - 2026-12-26
 
 ### 🔧 Améliorations
 - **Widgets Événements et Tâches à venir** : les listes sont désormais scrollables à la molette — toutes les entrées à venir sont affichées au lieu d'être tronquées à ce qui rentre à l'écran (l'indicateur « +N autres » du widget Tâches disparaît, remplacé par le défilement). La barre de défilement est masquée pour rester sobre. Le glisser-déposer du widget n'est pas déclenché depuis la zone des listes.
